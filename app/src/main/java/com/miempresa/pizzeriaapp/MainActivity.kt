@@ -21,6 +21,13 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.miempresa.pizzeriaapp.ui.theme.PizzeriaAppTheme
+import com.miempresa.pizzeriaapp.view.BarraSuperior
+import com.miempresa.pizzeriaapp.view.PantallaClientes
+import com.miempresa.pizzeriaapp.view.PantallaNuevoPedido
+import com.miempresa.pizzeriaapp.view.PantallaPedidos
+import com.miempresa.pizzeriaapp.view.PantallaProductos
+import com.miempresa.pizzeriaapp.view.PantallaRegistroCliente
+import com.miempresa.pizzeriaapp.view.PantallaResumen
 import com.miempresa.pizzeriaapp.viewmodel.ConsultaViewModel
 import com.miempresa.pizzeriaapp.viewmodel.EstadoConsulta
 import com.miempresa.pizzeriaapp.viewmodel.EstadoMain
@@ -143,7 +150,12 @@ fun AppPizzeria(
                         Pantalla.REGISTRO_CLIENTE -> PantallaRegistroCliente(
                             mensaje = estadoRegistro.mensaje,
                             alGuardar = { nombre, direccion, telefono, correo ->
-                                registroViewModel.registrarCliente(nombre, direccion, telefono, correo) { mensaje ->
+                                registroViewModel.registrarCliente(
+                                    nombre,
+                                    direccion,
+                                    telefono,
+                                    correo
+                                ) { mensaje ->
                                     navegar(Pantalla.CLIENTES, mensaje)
                                 }
                             }
@@ -154,7 +166,11 @@ fun AppPizzeria(
                             mensaje = estadoRegistro.mensaje,
                             calcularTotalesPedido = registroViewModel::calcularTotalesPedido,
                             alCrearPedido = { cliente, cantidades, notas ->
-                                registroViewModel.crearPedido(cliente, cantidades, notas) { mensaje ->
+                                registroViewModel.crearPedido(
+                                    cliente,
+                                    cantidades,
+                                    notas
+                                ) { mensaje ->
                                     navegar(Pantalla.PEDIDOS, mensaje)
                                 }
                             }

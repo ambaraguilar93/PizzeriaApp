@@ -1,4 +1,4 @@
-package com.miempresa.pizzeriaapp
+package com.miempresa.pizzeriaapp.view
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
