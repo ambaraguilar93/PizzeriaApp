@@ -15,3 +15,6 @@
 local.properties
 .kotlin
 /.idea/deviceManager.xml
+/.idea/deploymentTargetSelector.xml
+/.idea/compiler.xml
+/.idea/compiler.xml
