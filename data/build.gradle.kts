@@ -14,4 +14,5 @@ kotlin {
 
 dependencies {
     implementation(project(":utils"))
+    implementation(libs.kotlinx.coroutines.core)
 }
