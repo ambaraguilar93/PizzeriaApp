@@ -10,11 +10,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.miempresa.pizzeriaapp.ui.theme.PizzeriaAppTheme
+import com.miempresa.pizzeriaapp.viewmodel.EstadoMain
+import com.miempresa.pizzeriaapp.viewmodel.Pantalla
 
-// Pantalla inicial: resumen, accesos rápidos y últimos pedidos.
+// Pantalla inicial que incluye resumen, accesos rápidos y últimos pedidos.
 @Composable
 fun PantallaResumen(
-    estado: EstadoPizzeria,
+    estado: EstadoMain,
     alIrA: (Pantalla) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -44,17 +46,14 @@ fun PantallaResumen(
             Text("Ver todos los pedidos")
         }
 
-        estado.mensaje?.let { MensajeEstado(it) }
-
         Text("Últimos pedidos", style = MaterialTheme.typography.titleMedium)
-        // Los 3 más recientes primero; el botón de avanzar estado está en la pantalla Pedidos.
-        estado.pedidos.takeLast(3).reversed().forEach { pedido -> TarjetaPedido(pedido) }
+        estado.ultimosPedidos.forEach { pedido -> TarjetaPedido(pedido) }
     }
 }
 
 // Mensaje de resumen (total de clientes, total de pedidos y último cliente).
 @Composable
-fun TarjetaResumen(estado: EstadoPizzeria) {
+fun TarjetaResumen(estado: EstadoMain) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
@@ -68,7 +67,7 @@ fun TarjetaResumen(estado: EstadoPizzeria) {
     }
 }
 
-// Mensaje de la última acción (en rojo si es un error).
+// Mensaje de la última acción.
 @Composable
 fun MensajeEstado(mensaje: String) {
     val esError = mensaje.startsWith("Error")
@@ -84,7 +83,7 @@ fun MensajeEstado(mensaje: String) {
 fun PantallaResumenPreview() {
     PizzeriaAppTheme {
         PantallaResumen(
-            estado = EstadoPizzeria(
+            estado = EstadoMain(
                 cargando = false,
                 totalClientes = 2,
                 totalPedidos = 2,

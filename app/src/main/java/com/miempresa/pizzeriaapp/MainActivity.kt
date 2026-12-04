@@ -18,9 +18,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.miempresa.pizzeriaapp.ui.theme.PizzeriaAppTheme
+import com.miempresa.pizzeriaapp.viewmodel.ConsultaViewModel
+import com.miempresa.pizzeriaapp.viewmodel.EstadoConsulta
+import com.miempresa.pizzeriaapp.viewmodel.EstadoMain
+import com.miempresa.pizzeriaapp.viewmodel.EstadoRegistro
+import com.miempresa.pizzeriaapp.viewmodel.MainViewModel
+import com.miempresa.pizzeriaapp.viewmodel.Pantalla
+import com.miempresa.pizzeriaapp.viewmodel.RegistroViewModel
 
-// Duración de las animaciones (milisegundos).
+// Duración de las animaciones.
 private const val DURACION_FADE_IN = 500
 private const val DURACION_FADE_OUT = 300
 
@@ -36,86 +45,141 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-// Contenedor común: barra con menú, indicador de progreso y pantallas con Fade In/Out.
-@Composable
-fun AppPizzeria(pizzeriaViewModel: PizzeriaViewModel = viewModel()) {
-    // observeAsState: cada vez que cambia el LiveData, la pantalla se redibuja sola.
-    val estado by pizzeriaViewModel.estado.observeAsState(EstadoPizzeria())
+// Fábricas que le indican a Android cómo crear cada ViewModel con sus repositorios.
+private val mainViewModelFactory = viewModelFactory {
+    initializer {
+        MainViewModel(Dependencias.clienteRepositorio, Dependencias.pedidoRepositorio)
+    }
+}
 
-    // Botón "atrás" del teléfono: fuera de Inicio vuelve en vez de cerrar la app.
-    BackHandler(enabled = estado.pantalla != Pantalla.INICIO) {
-        pizzeriaViewModel.volver()
+private val registroViewModelFactory = viewModelFactory {
+    initializer {
+        RegistroViewModel(
+            Dependencias.clienteRepositorio,
+            Dependencias.pedidoRepositorio,
+            Dependencias.productoRepositorio
+        )
+    }
+}
+
+private val consultaViewModelFactory = viewModelFactory {
+    initializer {
+        ConsultaViewModel(
+            Dependencias.clienteRepositorio,
+            Dependencias.pedidoRepositorio,
+            Dependencias.productoRepositorio
+        )
+    }
+}
+
+// Contenedor común que corresponde a una barra con menú.
+@Composable
+fun AppPizzeria(
+    mainViewModel: MainViewModel = viewModel(factory = mainViewModelFactory),
+    registroViewModel: RegistroViewModel = viewModel(factory = registroViewModelFactory),
+    consultaViewModel: ConsultaViewModel = viewModel(factory = consultaViewModelFactory)
+) {
+    // (observeAsState) cada vez que cambia un LiveData, la pantalla se redibuja sola.
+    val estadoMain by mainViewModel.estado.observeAsState(EstadoMain())
+    val estadoRegistro by registroViewModel.estado.observeAsState(EstadoRegistro())
+    val estadoConsulta by consultaViewModel.estado.observeAsState(EstadoConsulta())
+
+    // El indicador se muestra mientras cualquiera de los ViewModels espera la respuesta de su repositorio.
+    val cargando = estadoMain.cargando || estadoRegistro.cargando || estadoConsulta.cargando
+
+    // Cambia de pantalla y le pide al ViewModel correspondiente los datos que esa pantalla necesita.
+    fun navegar(destino: Pantalla, mensaje: String? = null) {
+        if (cargando || destino == estadoMain.pantalla) return
+
+        mainViewModel.navegarA(destino)
+        when (destino) {
+            Pantalla.INICIO -> Unit
+            Pantalla.CLIENTES -> consultaViewModel.cargarClientes(mensaje)
+            Pantalla.PEDIDOS -> consultaViewModel.cargarPedidos(mensaje)
+            Pantalla.PRODUCTOS -> consultaViewModel.cargarCatalogo()
+            Pantalla.REGISTRO_CLIENTE -> registroViewModel.prepararRegistroCliente()
+            Pantalla.NUEVO_PEDIDO -> registroViewModel.cargarFormularioPedido()
+        }
+    }
+
+    // Botón atrás del teléfono
+    BackHandler(enabled = estadoMain.pantalla != Pantalla.INICIO) {
+        navegar(mainViewModel.destinoAlVolver())
     }
 
     Scaffold(
         topBar = {
             BarraSuperior(
-                pantalla = estado.pantalla,
-                alVolver = pizzeriaViewModel::volver,
-                alNavegar = { destino -> pizzeriaViewModel.navegarA(destino) }
+                pantalla = estadoMain.pantalla,
+                alVolver = { navegar(mainViewModel.destinoAlVolver()) },
+                alNavegar = { destino -> navegar(destino) }
             )
         }
     ) { innerPadding ->
-        // Box: las pantallas se superponen, así la que sale se desvanece mientras aparece el loader.
+        // (Box) las pantallas se superponen, así la que sale se desvanece mientras aparece el indicador.
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            // Una AnimatedVisibility por pantalla: solo es visible la actual, y solo cuando no está cargando.
-            // Al iniciar la app, Inicio parte oculta (cargando = true), por eso aparece con Fade In.
+            // (AnimatedVisibility) solo es visible la actual, y solo cuando no está cargando.
             Pantalla.entries.forEach { pantalla ->
                 AnimatedVisibility(
-                    visible = !estado.cargando && estado.pantalla == pantalla,
+                    visible = !cargando && estadoMain.pantalla == pantalla,
                     enter = fadeIn(animationSpec = tween(DURACION_FADE_IN)),
                     exit = fadeOut(animationSpec = tween(DURACION_FADE_OUT))
                 ) {
-                    ContenidoPantalla(pantalla, estado, pizzeriaViewModel)
+                    // Cada pantalla recibe los datos de su ViewModel y las acciones que puede ejecutar.
+                    when (pantalla) {
+                        Pantalla.INICIO -> PantallaResumen(
+                            estado = estadoMain,
+                            alIrA = { destino -> navegar(destino) }
+                        )
+                        Pantalla.CLIENTES -> PantallaClientes(
+                            clientes = estadoConsulta.clientes,
+                            mensaje = estadoConsulta.mensaje,
+                            alRegistrarCliente = { navegar(Pantalla.REGISTRO_CLIENTE) }
+                        )
+                        Pantalla.REGISTRO_CLIENTE -> PantallaRegistroCliente(
+                            mensaje = estadoRegistro.mensaje,
+                            alGuardar = { nombre, direccion, telefono, correo ->
+                                registroViewModel.registrarCliente(nombre, direccion, telefono, correo) { mensaje ->
+                                    navegar(Pantalla.CLIENTES, mensaje)
+                                }
+                            }
+                        )
+                        Pantalla.NUEVO_PEDIDO -> PantallaNuevoPedido(
+                            clientes = estadoRegistro.clientes,
+                            catalogo = estadoRegistro.catalogo,
+                            mensaje = estadoRegistro.mensaje,
+                            calcularTotalesPedido = registroViewModel::calcularTotalesPedido,
+                            alCrearPedido = { cliente, cantidades, notas ->
+                                registroViewModel.crearPedido(cliente, cantidades, notas) { mensaje ->
+                                    navegar(Pantalla.PEDIDOS, mensaje)
+                                }
+                            }
+                        )
+                        Pantalla.PEDIDOS -> PantallaPedidos(
+                            pedidos = estadoConsulta.pedidos,
+                            estadisticas = estadoConsulta.estadisticas,
+                            mensaje = estadoConsulta.mensaje,
+                            alAvanzarEstado = consultaViewModel::avanzarEstado
+                        )
+                        Pantalla.PRODUCTOS -> PantallaProductos(catalogo = estadoConsulta.catalogo)
+                    }
                 }
             }
 
             // Indicador de progreso con el mensaje de la pantalla que se está cargando.
             AnimatedVisibility(
-                visible = estado.cargando,
+                visible = cargando,
                 enter = fadeIn(),
                 exit = fadeOut(),
                 modifier = Modifier.align(Alignment.Center)
             ) {
-                IndicadorCarga(estado.mensajeCarga)
+                IndicadorCarga(estadoMain.pantalla.mensajeCarga)
             }
         }
-    }
-}
-
-// Decide qué pantalla dibujar y le entrega sus datos y acciones.
-@Composable
-fun ContenidoPantalla(pantalla: Pantalla, estado: EstadoPizzeria, pizzeriaViewModel: PizzeriaViewModel) {
-    when (pantalla) {
-        Pantalla.INICIO -> PantallaResumen(
-            estado = estado,
-            alIrA = { destino -> pizzeriaViewModel.navegarA(destino) }
-        )
-        Pantalla.CLIENTES -> PantallaClientes(
-            clientes = estado.clientes,
-            mensaje = estado.mensaje,
-            alRegistrarCliente = { pizzeriaViewModel.navegarA(Pantalla.REGISTRO_CLIENTE) }
-        )
-        Pantalla.REGISTRO_CLIENTE -> PantallaRegistroCliente(
-            mensaje = estado.mensaje,
-            alGuardar = pizzeriaViewModel::registrarCliente
-        )
-        Pantalla.NUEVO_PEDIDO -> PantallaNuevoPedido(
-            clientes = estado.clientes,
-            catalogo = estado.catalogo,
-            mensaje = estado.mensaje,
-            alCrearPedido = pizzeriaViewModel::crearPedido
-        )
-        Pantalla.PEDIDOS -> PantallaPedidos(
-            pedidos = estado.pedidos,
-            mensaje = estado.mensaje,
-            alAvanzarEstado = pizzeriaViewModel::avanzarEstado
-        )
-        Pantalla.PRODUCTOS -> PantallaProductos(catalogo = estado.catalogo)
     }
 }
 

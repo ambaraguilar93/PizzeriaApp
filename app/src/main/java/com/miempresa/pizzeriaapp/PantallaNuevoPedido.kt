@@ -26,29 +26,31 @@ import com.miempresa.pizzeriaapp.negocio.Totales
 import com.miempresa.pizzeriaapp.negocio.calcularTotales
 import com.miempresa.pizzeriaapp.ui.theme.PizzeriaAppTheme
 import com.miempresa.pizzeriaapp.util.formatearPrecio
+import com.miempresa.pizzeriaapp.negocio.expandirCantidades
 
-// Formulario de pedido para elegir cliente, cantidades por producto y notas. El total se calcula en vivo.
+// Formulario de pedido para elegir cliente, cantidades por producto y notas.
 @Composable
 fun PantallaNuevoPedido(
     clientes: List<Cliente>,
     catalogo: List<Producto>,
     mensaje: String?,
+    calcularTotalesPedido: (cantidades: Map<Producto, Int>) -> Totales,
     alCrearPedido: (cliente: Cliente?, cantidades: Map<Producto, Int>, notas: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // rememberSaveable sobrevive a la rotación, pero solo guarda datos simples:
-    // se guarda el correo del cliente y las cantidades por nombre de producto.
+
+    // Se guarda el correo del cliente y las cantidades por nombre de producto.
     var correoClienteElegido by rememberSaveable { mutableStateOf<String?>(null) }
     var cantidadesPorNombre by rememberSaveable { mutableStateOf(mapOf<String, Int>()) }
     var notas by rememberSaveable { mutableStateOf("") }
-    var listaClientesAbierta by remember { mutableStateOf(false) }   // no importa si se cierra al girar
+    var listaClientesAbierta by remember { mutableStateOf(false) }
 
     // Se reconstruyen los objetos a partir de lo guardado.
     val clienteElegido = clientes.find { it.correo == correoClienteElegido }
-    val cantidades = catalogo.associateWith { cantidadesPorNombre[it.nombre] ?: 0 }   // Producto → cantidad
+    val cantidades = catalogo.associateWith { cantidadesPorNombre[it.nombre] ?: 0 }
 
-    // Se recalcula sola cada vez que cambia una cantidad.
-    val totales = calcularTotales(cantidades.flatMap { (producto, cantidad) -> List(cantidad) { producto } })
+    // Se recalcula cada vez que cambia una cantidad.
+    val totales = calcularTotalesPedido(cantidades)
 
     Column(
         modifier = modifier
@@ -57,7 +59,7 @@ fun PantallaNuevoPedido(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Selección de cliente (DropdownMenu anclado al botón)
+        // Selección de cliente.
         Text("Cliente", style = MaterialTheme.typography.titleMedium)
         Box {
             OutlinedButton(onClick = { listaClientesAbierta = true }, modifier = Modifier.fillMaxWidth()) {
@@ -104,7 +106,6 @@ fun PantallaNuevoPedido(
 
         mensaje?.let { MensajeEstado(it) }
 
-        // El botón siempre está activo, si falta algo, el ViewModel responde con un mensaje de error.
         Button(
             onClick = { alCrearPedido(clienteElegido, cantidades, notas) },
             modifier = Modifier.fillMaxWidth()
@@ -177,6 +178,7 @@ fun PantallaNuevoPedidoPreview() {
             ),
             catalogo = crearCatalogo(),
             mensaje = null,
+            calcularTotalesPedido = { cantidades -> calcularTotales(expandirCantidades(cantidades)) },
             alCrearPedido = { _, _, _ -> }
         )
     }

@@ -25,6 +25,7 @@ import com.miempresa.pizzeriaapp.util.formatearPrecio
 @Composable
 fun PantallaPedidos(
     pedidos: List<Pedido>,
+    estadisticas: EstadisticasVentas?,
     mensaje: String?,
     alAvanzarEstado: (Pedido) -> Unit,
     modifier: Modifier = Modifier
@@ -34,9 +35,9 @@ fun PantallaPedidos(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Se recalculan cada vez que cambia la lista (nuevo pedido o cambio de estado).
-        if (pedidos.isNotEmpty()) {
-            item { TarjetaEstadisticas(calcularEstadisticas(pedidos)) }
+        // Las estadísticas llegan calculadas desde ConsultaViewModel.
+        if (pedidos.isNotEmpty() && estadisticas != null) {
+            item { TarjetaEstadisticas(estadisticas) }
         }
         mensaje?.let { item { MensajeEstado(it) } }
 
@@ -53,7 +54,7 @@ fun PantallaPedidos(
     }
 }
 
-// Tarjeta de un pedido. Si recibe alAvanzarEstado, muestra el botón para avanzar.
+// Tarjeta de un pedido.
 @Composable
 fun TarjetaPedido(
     pedido: Pedido,
@@ -118,7 +119,7 @@ fun TarjetaEstadisticas(estadisticas: EstadisticasVentas) {
                 "Unidades vendidas por producto (${estadisticas.unidadesTotales})",
                 style = MaterialTheme.typography.titleSmall
             )
-            // La barra más larga es la del más vendido; las demás son proporcionales a ella.
+            // La barra más larga es la del más vendido.
             val maximo = estadisticas.unidadesPorProducto.firstOrNull()?.second ?: 1
             estadisticas.unidadesPorProducto.forEach { (producto, unidades) ->
                 BarraProducto(producto, unidades, maximo)
@@ -144,7 +145,7 @@ fun DatoEstadistica(valor: String, etiqueta: String, modifier: Modifier = Modifi
     }
 }
 
-// Nombre del producto + barra (LinearProgressIndicator) + cantidad.
+// Nombre del producto + barra + cantidad.
 @Composable
 fun BarraProducto(producto: String, unidades: Int, maximo: Int) {
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -153,10 +154,10 @@ fun BarraProducto(producto: String, unidades: Int, maximo: Int) {
             modifier = Modifier.width(110.dp),
             style = MaterialTheme.typography.bodySmall,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis   // si el nombre es muy largo, termina en "…"
+            overflow = TextOverflow.Ellipsis
         )
         LinearProgressIndicator(
-            progress = { unidades.toFloat() / maximo },   // de 0.0 a 1.0
+            progress = { unidades.toFloat() / maximo },
             modifier = Modifier
                 .weight(1f)
                 .height(8.dp)
@@ -175,12 +176,14 @@ fun BarraProducto(producto: String, unidades: Int, maximo: Int) {
 fun PantallaPedidosPreview() {
     val (pepperoni, margarita, _, bebida) = crearCatalogo()
     val cliente = Cliente("Camila Rojas", "Av. Providencia 1234", "+56 (987) 654-3210", "camila@correo.cl")
+    val pedidos = listOf(
+        Pedido(1, cliente, listOf(pepperoni, pepperoni, bebida), notas = "Sin cebolla"),
+        Pedido(2, cliente, listOf(margarita), estadoInicial = EstadoPedido.ENTREGADO)
+    )
     PizzeriaAppTheme {
         PantallaPedidos(
-            pedidos = listOf(
-                Pedido(1, cliente, listOf(pepperoni, pepperoni, bebida), notas = "Sin cebolla"),
-                Pedido(2, cliente, listOf(margarita), estadoInicial = EstadoPedido.ENTREGADO)
-            ),
+            pedidos = pedidos,
+            estadisticas = calcularEstadisticas(pedidos),
             mensaje = null,
             alAvanzarEstado = {}
         )

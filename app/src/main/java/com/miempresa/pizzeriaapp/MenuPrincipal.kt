@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.miempresa.pizzeriaapp.viewmodel.Pantalla
 
 // Opciones del menú, las pantallas que lleva, cómo se llaman y su ícono.
 data class OpcionMenu(val pantalla: Pantalla, val etiqueta: String, val icono: ImageVector)
