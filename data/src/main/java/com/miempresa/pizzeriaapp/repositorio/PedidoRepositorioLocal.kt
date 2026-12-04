@@ -5,6 +5,7 @@ import com.miempresa.pizzeriaapp.modelo.Pedido
 import com.miempresa.pizzeriaapp.modelo.Producto
 import com.miempresa.pizzeriaapp.util.Resultado
 import com.miempresa.pizzeriaapp.util.ejecutarSeguro
+import com.miempresa.pizzeriaapp.negocio.expandirCantidades
 import kotlinx.coroutines.delay
 
 // Implementación que guarda los pedidos en una lista en memoria.
@@ -31,12 +32,10 @@ class PedidoRepositorioLocal : PedidoRepositorio {
                 "Cada producto debe tener entre 1 y 100 unidades."
             }
 
-            val productos = conCantidad.flatMap { (producto, cantidad) -> List(cantidad) { producto } }
-
             val pedido = Pedido(
                 id = pedidos.size + 1,
                 cliente = elegido,
-                productos = productos,
+                productos = expandirCantidades(conCantidad),
                 notas = notas.trim().ifBlank { null }
             )
             pedidos.add(pedido)

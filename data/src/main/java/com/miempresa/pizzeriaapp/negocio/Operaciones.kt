@@ -27,6 +27,10 @@ fun contarPizzas(productos: List<Producto>): Int =
 fun calcularDescuento(subtotal: Int, cantidadPizzas: Int): Int =
     if (cantidadPizzas > PIZZAS_PARA_DESCUENTO) subtotal * PORCENTAJE_DESCUENTO / 100 else 0
 
+// Convierte las cantidades elegidas en la lista de productos del pedido.
+fun expandirCantidades(cantidades: Map<Producto, Int>): List<Producto> =
+    cantidades.flatMap { (producto, cantidad) -> List(cantidad) { producto } }
+
 // Total (subtotal, descuento e IVA).
 fun calcularTotales(productos: List<Producto>): Totales {
     val subtotal = productos.sumOf { it.precio }
