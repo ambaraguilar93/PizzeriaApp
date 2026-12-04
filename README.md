@@ -1,147 +1,206 @@
-# PizzeriaApp — Semana 6: Avanzando hacia Android Studio
+# PizzeriaApp — Semana 7: Utilizando patrones en aplicaciones móviles
 
-Aplicación Android en Kotlin para gestionar clientes y pedidos de una pizzería. Esta semana se suman 
-animaciones Fade In/Out, un menú desplegable, indicadores de progreso con mensajes por pantalla y 
-navegación entre pantallas. También se agregan formularios reales para registrar clientes y pedidos, 
-el cambio de estado de los pedidos y estadísticas de ventas.
+Aplicación Android en Kotlin para gestionar clientes, productos y pedidos de una pizzería.
+Esta semana la aplicación se reestructuró con el patrón arquitectónico **MVVM (Model-View-ViewModel)**,
+aplicando los principios **SOLID** y **KISS**: repositorios con interfaces, un ViewModel por área de la app,
+vistas sin lógica de negocio y pruebas automatizadas de integración entre las capas.
 
-## Novedades de la semana 6
+## Arquitectura MVVM
 
-| Funcionalidad | Cómo se implementó | Dónde |
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 520}}}%%
+flowchart TB
+    V["<b>VIEW</b> · :app/view<br/>MainActivity · PantallaResumen · PantallaClientes<br/>PantallaRegistroCliente · PantallaNuevoPedido<br/>PantallaPedidos · PantallaProductos · MenuPrincipal<br/><i>solo presentación: muestran el estado y avisan acciones</i>"]
+    VM["<b>VIEWMODEL</b> · :app/viewmodel<br/>MainViewModel · RegistroViewModel · ConsultaViewModel<br/><i>estado con LiveData, sin lógica de negocio</i>"]
+    I["<b>MODEL</b> · :data/repositorio — interfaces<br/>ClienteRepositorio · PedidoRepositorio · ProductoRepositorio"]
+    L["<b>MODEL</b> · :data/repositorio — implementaciones<br/>ClienteRepositorioLocal · PedidoRepositorioLocal<br/>ProductoRepositorioLocal<br/><i>validaciones y datos en memoria</i>"]
+    M["<b>MODEL</b> · :data/modelo · :data/negocio · :utils<br/>Cliente · Pedido · Producto · Operaciones<br/>Validaciones · Formato · Resultado"]
+    D[["<b>Dependencias</b><br/>crea los repositorios<br/>una sola vez"]]
+
+    V <-->|"acciones del usuario ↓ · estado LiveData ↑"| VM
+    VM -->|"suspend fun → Resultado"| I
+    I -.->|"implementadas por"| L
+    L -->|"usa"| M
+    D -.->|"inyecta por constructor"| VM
+
+    classDef vista fill:#E8F1FB,stroke:#6E9FD8,color:#1b1b1b
+    classDef vmodel fill:#EAF6EC,stroke:#6DB37A,color:#1b1b1b
+    classDef modelo fill:#FDF3E3,stroke:#D9A441,color:#1b1b1b
+    classDef deps fill:#F3E8FB,stroke:#9C6FC2,color:#1b1b1b
+    class V vista
+    class VM vmodel
+    class I,L,M modelo
+    class D deps
+```
+
+| Capa | Dónde está | Qué contiene | Responsabilidad |
+|---|---|---|---|
+| **View** | `:app` → `view/` | `PantallaResumen`, `PantallaClientes`, `PantallaRegistroCliente`, `PantallaNuevoPedido`, `PantallaPedidos`, `PantallaProductos`, `MenuPrincipal` | Mostrar el estado y avisar las acciones del usuario. No calculan ni validan. |
+| **ViewModel** | `:app` → `viewmodel/` | `MainViewModel`, `RegistroViewModel`, `ConsultaViewModel`, `Pantalla` | Lógica de presentación: estado de cada pantalla (`LiveData`), indicador de carga y mensajes. |
+| **Model** | `:data` → `modelo/`, `negocio/`, `repositorio/` y `:utils` | Entidades, reglas de negocio, repositorios (interfaces e implementaciones) y validaciones | Lógica de negocio y acceso a los datos, sin depender de Android ni de la interfaz. |
+
+`MainActivity` conecta las capas: crea los ViewModels con sus fábricas, observa su estado con `observeAsState`
+y entrega a cada pantalla sus datos y acciones. `Dependencias` crea los repositorios una sola vez para que los
+tres ViewModels compartan la misma información.
+
+### ViewModels y pantallas
+
+| ViewModel | Estado | Pantallas | Repositorios que usa |
+|---|---|---|---|
+| `MainViewModel` | `EstadoMain`: pantalla actual, carga, totales, último cliente y últimos pedidos | Inicio, barra superior y menú | `ClienteRepositorio`, `PedidoRepositorio` |
+| `RegistroViewModel` | `EstadoRegistro`: carga, guardado, clientes, catálogo y mensaje de error | Registrar cliente, Nuevo pedido | `ClienteRepositorio`, `PedidoRepositorio`, `ProductoRepositorio` |
+| `ConsultaViewModel` | `EstadoConsulta`: carga, clientes, pedidos, estadísticas, catálogo y mensaje | Clientes, Pedidos, Productos | `ClienteRepositorio`, `PedidoRepositorio`, `ProductoRepositorio` |
+
+### Flujo: registrar un cliente
+
+1. `PantallaRegistroCliente` envía los datos del formulario con `alGuardar(...)`.
+2. `RegistroViewModel.registrarCliente()` marca `guardando = true` y llama al repositorio.
+3. `ClienteRepositorioLocal` valida nombre, dirección, teléfono, correo y correo único, y devuelve `Resultado.Exito` o `Resultado.Error`.
+4. Si hay error, `RegistroViewModel` lo deja en `estado.mensaje` y el formulario lo muestra en rojo.
+5. Si sale bien, avisa a `MainActivity`, que navega a Clientes: `MainViewModel` cambia el título y `ConsultaViewModel` carga la lista actualizada con el mensaje "Cliente … registrado.".
+6. Como el repositorio es compartido, el cliente nuevo también aparece en el resumen de Inicio y en el selector de Nuevo pedido.
+
+## Principios de diseño aplicados
+
+| Principio | Cómo se aplica |
+|---|---|
+| **S** — Responsabilidad única | Cada clase tiene una tarea: `ClienteRepositorioLocal` guarda y valida clientes, `PedidoRepositorioLocal` pedidos y `ProductoRepositorioLocal` el catálogo. `DatosDeEjemplo` solo prepara los datos iniciales. Cada ViewModel atiende un área de la app y las pantallas solo dibujan. |
+| **O** — Abierto/cerrado | Para usar una base de datos o una API se crea otra implementación de la interfaz (por ejemplo, `ClienteRepositorioRoom`) y se cambia una línea en `Dependencias`, sin modificar ViewModels ni pantallas. |
+| **L** — Sustitución de Liskov | Los ViewModels funcionan igual con los repositorios `Local` y con los repositorios falsos de las pruebas, porque ambos cumplen el mismo contrato. |
+| **I** — Segregación de interfaces | Tres interfaces pequeñas en vez de un repositorio general: `MainViewModel` solo depende de clientes y pedidos. |
+| **D** — Inversión de dependencias | Los ViewModels reciben las interfaces por constructor (`viewModelFactory` + `initializer`), no crean sus repositorios. |
+| **KISS** | Las vistas reciben datos listos (estadísticas, totales) y solo los muestran. La navegación usa un `enum` y `AnimatedVisibility`, sin librerías adicionales. Las validaciones devuelven `Resultado` en vez de trucos como contar clientes antes y después de registrar. |
+| **DRY** | `expandirCantidades()` está una sola vez en `Operaciones.kt` y la usan el repositorio de pedidos y el cálculo de totales en vivo. |
+
+## Mejoras según la retroalimentación de la semana 6
+
+| Observación | Causa | Solución |
 |---|---|---|
-| Animaciones Fade In/Out | `AnimatedVisibility` con `fadeIn` (500 ms) y `fadeOut` (300 ms) para cada pantalla. Al abrir la app, Inicio aparece con Fade In después de la carga inicial. Al navegar, la pantalla actual se desvanece y la nueva aparece. | `MainActivity.kt` |
-| Menú desplegable | `DropdownMenu` en la `TopAppBar` (botón ⋮) con íconos para Inicio, Clientes, Nuevo pedido, Pedidos y Productos. La pantalla actual aparece desactivada. | `MenuPrincipal.kt` |
-| Notificaciones de progreso | `CircularProgressIndicator` controlado por el estado del ViewModel (LiveData), con un mensaje distinto por pantalla, por ejemplo, "Cargando clientes…", "Cargando catálogo…", "Generando resumen de pedidos…". | `MainActivity.kt`, `PizzeriaViewModel.kt` |
-| Navegación | `enum class Pantalla` en el ViewModel. `navegarA()` muestra el indicador, carga los datos desde `:data` con una corrutina y cambia de pantalla. Flecha para volver en la barra y `BackHandler` para el botón atrás del sistema. | `PizzeriaViewModel.kt`, `MenuPrincipal.kt` |
-| Registro de clientes | Formulario con validación de nombre, dirección, teléfono y correo (`:utils`), aviso de cliente repetido y correo único por cliente. | `PantallaRegistroCliente.kt`, `PizzeriaRepositorio.kt` |
-| Nuevo pedido | Selección de cliente, cantidad por producto, notas y total calculado en vivo (descuento por más de 3 pizzas e IVA). Los datos se conservan al girar la pantalla. | `PantallaNuevoPedido.kt` |
-| Estados del pedido | Botón para avanzar: En preparación → Listo → En camino → Entregado. | `PantallaPedidos.kt` |
-| Estadísticas de ventas | Total recaudado, ticket promedio, pedidos pendientes y entregados, y unidades vendidas por producto con barras `LinearProgressIndicator`. | `Operaciones.kt` (`:data`), `PantallaPedidos.kt` |
+| Durante la carga, la barra superior mostraba el título de la pantalla anterior aunque el mensaje ya anunciaba el destino. | `navegarA()` cambiaba la pantalla recién después del `delay` de la carga. | `MainViewModel.navegarA()` cambia la pantalla de inmediato; el título, la flecha de volver, el menú y el mensaje del indicador muestran el mismo destino desde el primer momento. Prueba automatizada: `MainViewModelTest.navegarA_cambiaElTituloAntesDeQueTermineLaCarga`. |
+| El indicador de progreso tenía una duración fija. | El tiempo de carga estaba en el ViewModel (`delay(TIEMPO_CARGA)`), separado de los datos. | Los repositorios son `suspend` y su latencia simulada está en las implementaciones `Local` (Productos 400 ms, Clientes 600 ms, Pedidos 900 ms). El indicador se ve exactamente mientras el repositorio responde. Al conectar una base de datos o API solo cambia la implementación. Prueba automatizada: `ConsultaViewModelTest.cargarPedidos_elIndicadorDuraLoQueTardaElRepositorio`. |
 
-## Estructura modular
+## Estructura del proyecto
 
-| Módulo | Responsabilidad | Contenido |
-|---|---|---|
-| `:app` | Interfaz de usuario | `MainActivity`, `MenuPrincipal`, `PizzeriaViewModel` y las pantallas (`PantallaResumen`, `PantallaClientes`, `PantallaRegistroCliente`, `PantallaNuevoPedido`, `PantallaPedidos`, `PantallaProductos`) |
-| `:data` | Modelo y lógica de negocio | `Cliente`, `Producto`, `Pedido`, `Usuario`, `Catalogo`, `Operaciones` (totales y estadísticas), `PizzeriaRepositorio` |
-| `:utils` | Funciones reutilizables | `Validaciones` (incluye `formatearTelefono`), `Formato`, `Resultado` |
+```
+:app   com.miempresa.pizzeriaapp
+        ├─ view/            Pantallas (Composables) y menú            → View
+        ├─ viewmodel/       MainViewModel, RegistroViewModel,
+        │                   ConsultaViewModel, Pantalla               → ViewModel
+        ├─ ui/theme/        Colores y tipografía
+        ├─ Dependencias.kt  Repositorios compartidos
+        └─ MainActivity.kt  Fábricas de ViewModels y contenedor de la app
+        test/…/viewmodel/   Pruebas de ViewModels e integración
+:data  com.miempresa.pizzeriaapp
+        ├─ modelo/          Cliente, Pedido, Producto, Catalogo       → Model
+        ├─ negocio/         Operaciones (totales, IVA, descuento, estadísticas)
+        └─ repositorio/     Interfaces + implementaciones Local + DatosDeEjemplo
+:utils com.miempresa.pizzeriaapp.util
+                            Validaciones, Formato, Resultado
+```
 
-Dependencias entre módulos: `:app → :data, :utils` y `:data → :utils`.
+Dependencias entre módulos: `:app → :data, :utils` y `:data → :utils`. El módulo `:data` no depende de Android.
 
 ## Dependencias principales
 
-- Jetpack Compose + Material 3 + Material Icons (`material-icons-core`)
-- ViewModel y LiveData (`lifecycle 2.11.0`)
-- Kotlin Coroutines (`1.10.2`)
+- Jetpack Compose + Material 3 + Material Icons
+- ViewModel, LiveData y `viewModelFactory` (`lifecycle 2.11.0`)
+- Kotlin Coroutines (`1.10.2`), también en `:data` para los repositorios `suspend`
+- Pruebas: JUnit 4, `kotlinx-coroutines-test` y `androidx.arch.core:core-testing`
 
 Todas las versiones se gestionan en `gradle/libs.versions.toml`.
 
-## Pruebas realizadas
+## Pruebas automatizadas
 
-Dispositivos utilizados (emuladores de Android Studio):
+Se ejecutan sin emulador con `.\gradlew :app:testDebugUnitTest`. Usan tiempo virtual de corrutinas, así que la latencia
+de los repositorios no hace esperar. El reporte queda en `app/build/reports/tests/testDebugUnitTest/index.html`.
 
-| Dispositivo | Tipo | Resolución | Android |
-|---|---|---|---|
-| Medium Phone API 37.0 | Celular | Vertical | API 37 (Android 17) |
-| Medium Tablet API 37.0 | Tablet | 2560 × 1600, horizontal y vertical | API 37 (Android 17) |
+**Resultado: 12 pruebas, 0 fallas (100 %).**
 
-| # | Prueba | Dispositivo | Resultado esperado | Resultado | Ajuste realizado |
+| Clase | Qué verifica | Pruebas |
+|---|---|---|
+| `MainViewModelTest` | El resumen se carga desde los repositorios al iniciar; el título cambia antes de que termine la carga; el botón atrás vuelve a la pantalla correcta. | 3 |
+| `ConsultaViewModelTest` | El indicador dura lo que tarda el repositorio; el mensaje de registro llega a la lista; avanzar un pedido actualiza su estado y las estadísticas. | 3 |
+| `RegistroViewModelTest` | Un registro exitoso avisa para navegar; un error del repositorio se muestra y no navega; los totales en vivo aplican descuento e IVA del Modelo. | 3 |
+| `IntegracionTest` | Con los tres ViewModels y los repositorios reales compartidos: un cliente registrado aparece en Clientes y en Inicio; un pedido creado actualiza la lista y las estadísticas; un registro inválido no modifica los datos. | 3 |
+
+Las pruebas de ViewModel usan repositorios falsos (`RepositoriosFalsos.kt`) que implementan las mismas interfaces,
+lo que demuestra el desacoplamiento entre ViewModel y Modelo.
+
+## Pruebas manuales
+
+Dispositivo: emulador **Medium Phone API 37.0** (Android 17), vertical. Los datos de la app están en memoria,
+por lo que todas las pruebas se hicieron en una misma sesión, en el orden de la tabla.
+
+| # | Prueba | Resultado esperado | Capas involucradas | Resultado | Evidencia |
 |---|---|---|---|---|---|
-| 1 | Abrir la app | Celular | Indicador de carga y luego Fade In de Inicio | ✅ | — |
-| 2 | Navegar entre pantallas con el menú | Celular y Tablet | Fade Out de la pantalla actual, indicador con su mensaje y Fade In de la nueva | ✅ | — |
-| 3 | Abrir el menú ⋮ | Celular y Tablet | 5 opciones con íconos y la pantalla actual desactivada | ✅ | — |
-| 4 | Mensajes de progreso por pantalla | Celular y Tablet | Mensaje propio para clientes, catálogo y pedidos | ✅ | — |
-| 5 | Registrar un cliente con correo inválido (`ambar@`) | Celular | Mensaje de error y se mantiene el formulario | ✅ | — |
-| 6 | Registrar un cliente con teléfono inválido (`123`) | Celular | Mensaje de error | ✅ | — |
-| 7 | Registrar un cliente válido | Celular | Vuelve a Clientes con mensaje y el cliente en la lista | ✅ | — |
-| 8 | Registrar un cliente con un correo ya usado por otro nombre | Celular | Rechazo | ❌ Se registraba duplicado | Validación de correo único en `PizzeriaRepositorio` |
-| 9 | Crear un pedido sin cliente | Celular | Mensaje de error | ✅ | — |
-| 10 | Pedido con más de 3 pizzas | Celular | Descuento del 10 % en el total | ✅ | — |
-| 11 | Crear un pedido válido | Celular | Navega a Pedidos con mensaje y el pedido en la lista | ✅ | — |
-| 12 | Avanzar un pedido hasta Entregado y volver a intentarlo | Celular | Avanza paso a paso y luego muestra un error | ✅ | — |
-| 13 | Botón "Pasar a…" en tarjetas con texto corto | Celular | Botones alineados a la derecha | ❌ Quedaban desalineados | `fillMaxWidth()` en la columna de la tarjeta de pedido |
-| 14 | Estadísticas después de crear y entregar pedidos | Celular y Tablet | Valores actualizados | ✅ | — |
-| 15 | Catálogo de productos por categoría | Celular | Productos agrupados con precio e ingredientes | ✅ | — |
-| 16 | Resumen de Inicio después de las pruebas | Celular | Totales y último cliente actualizados | ✅ | — |
-| 17 | Formulario de Nuevo pedido en pantalla ancha | Tablet | Campos y tarjetas ocupan el ancho sin deformarse | ✅ | — |
-| 18 | Girar la tablet con Nuevo pedido a medio llenar | Tablet | Se mantienen cliente, cantidades y notas | ❌ Se perdían el cliente y las cantidades | `remember` → `rememberSaveable`, guardando el correo del cliente y las cantidades por nombre |
+| 1 | Abrir la app | Indicador "Cargando resumen…" y luego Inicio con 2 clientes y 2 pedidos | View → MainViewModel → repositorios | ✅ | `Inicio - Celular.png` |
+| 2 | Navegar con el menú a Pedidos | El título cambia a "Pedidos" al mismo tiempo que aparece "Generando resumen de pedidos…" | MainViewModel | ✅ | `Titulo durante la carga - Celular.gif` |
+| 3 | Navegar a Clientes y Productos | Cada pantalla muestra su título y su propio mensaje de carga mientras el repositorio responde | MainViewModel + ConsultaViewModel → repositorios | ✅ | `Navegacion - Celular.gif` |
+| 4 | Botón atrás desde Registrar cliente | Vuelve a Clientes, no a Inicio | MainViewModel | ✅ | `Volver atras - Celular.gif` |
+| 5 | Registrar un cliente con correo inválido (`ambar@`) | Mensaje de error en rojo y se mantiene el formulario | RegistroViewModel → ClienteRepositorioLocal | ✅ | `Error registro_CorreoInvalido - Celular.gif` |
+| 6 | Registrar un cliente con un correo ya usado (`camila@correo.cl`) | Mensaje "ya está registrado a nombre de Camila Rojas" | RegistroViewModel → ClienteRepositorioLocal | ✅ | `Error registro_CorreoDuplicado - Celular.gif` |
+| 7 | Registrar un cliente válido | Vuelve a Clientes con el mensaje y el cliente en la lista (3 clientes) | RegistroViewModel → ConsultaViewModel | ✅ | `Cliente registrado - Celular.gif` |
+| 8 | Crear un pedido sin cliente | Mensaje "Selecciona un cliente para el pedido." | RegistroViewModel → PedidoRepositorioLocal | ✅ | `Error crear pedido_SinUsuario - Celular.gif` |
+| 9 | Abrir Nuevo pedido después del registro | El cliente nuevo aparece en el selector | RegistroViewModel (repositorio compartido) | ✅ | `Nuevo pedido con descuento - Celular.gif` |
+| 10 | Elegir 4 pizzas | El total en vivo muestra el descuento del 10 % y el IVA | RegistroViewModel → Operaciones | ✅ | `Nuevo pedido con descuento - Celular.gif` |
+| 11 | Crear el pedido | Navega a Pedidos con "Pedido N° 3 creado…" y las estadísticas incluyen el nuevo pedido | RegistroViewModel → ConsultaViewModel | ✅ | `Nuevo pedido con descuento - Celular.gif` |
+| 12 | Avanzar un pedido hasta Entregado | Avanza paso a paso (En preparación → Listo → En camino → Entregado) con su mensaje, las estadísticas se actualizan y, al quedar entregado, el botón desaparece | ConsultaViewModel → PedidoRepositorioLocal | ✅ | `Avanzar estado - Celular.gif` |
+| 13 | Girar el celular en Pedidos y seguir navegando en horizontal | La lista y las estadísticas se mantienen sin volver a cargar; la navegación funciona en horizontal | ConsultaViewModel (sobrevive a la rotación) | ✅ | `Rotacion Formulario - Celular.gif` |
+| 14 | Girar el celular en Nuevo pedido a medio llenar | Se mantienen el cliente, las cantidades y el total | View (`rememberSaveable`) + RegistroViewModel | ✅ | `Rotacion Formulario 2 - Celular.gif` |
+| 15 | Volver a Inicio al final | El resumen muestra 3 clientes, 3 pedidos y Ambar Aguilar como último cliente | MainViewModel (repositorio compartido) | ✅ | `Inicio actualizado - Celular.png` |
+
+### Ajuste realizado a partir de las pruebas
+
+| Prueba | Problema detectado | Ajuste |
+|---|---|---|
+| 12 | Un pedido entregado seguía mostrando un botón "Avanzar estado"; al tocarlo aparecía el error "ya fue entregado", aunque el pedido no tiene un estado siguiente. | `TarjetaPedido` muestra el botón solo si el estado tiene un siguiente (`estado.siguiente != null`). Un pedido entregado queda en "Entregado" de forma permanente. La validación del repositorio se mantiene como respaldo. |
 
 ## Evidencias
 
-### 1. Animaciones (Fade In/Out)
+### 1. Estructura MVVM del proyecto
 
-| Carga inicial — Celular | Navegación — Celular | Navegación — Tablet |
-|---|---|---|
-| <img src="Evidencias/01.%20Animaciones/Carga%20inicial%20-%20Celular.gif" width="220"> | <img src="Evidencias/01.%20Animaciones/Navegacion%20con%20fade%20-%20Celular.gif" width="220"> | <img src="Evidencias/01.%20Animaciones/Navegacion%20con%20fade%20-%20Tablet.gif" width="300"> |
+| Módulo `:app` (View y ViewModel) | Módulos `:data` y `:utils` (Model) |
+|---|---|
+| <img src="Evidencias/Semana%207/01.%20Estructura%20MVVM/01.%20Estructura%20MVVM.png" width="300"> | <img src="Evidencias/Semana%207/01.%20Estructura%20MVVM/02.%20Estructura%20data%20y%20utils.png" width="300"> |
 
-**Inicio — Tablet**
+### 2. Pruebas automatizadas (12 de 12)
 
-<img src="Evidencias/01.%20Animaciones/Inicio%20-%20Tablet.png" width="420">
+<img src="Evidencias/Semana%207/02.%20Pruebas%20automatizadas/Reporte%20pruebas%20unitarias%20-%2012%20de%2012.png" width="700">
 
-### 2. Menú desplegable
+### 3. Retroalimentación: título e indicador durante la carga
 
-| Desde Inicio — Celular | Desde Pedidos — Celular | Tablet |
-|---|---|---|
-| <img src="Evidencias/02.%20Menu%20Desplegable/Menu%20desplegable%20-%20Celular.png" width="220"> | <img src="Evidencias/02.%20Menu%20Desplegable/Menu%20desde%20otra%20pantalla%20-%20Celular.png" width="220"> | <img src="Evidencias/02.%20Menu%20Desplegable/Menu%20desplegable%20-%20Tablet.png" width="300"> |
+| Título del destino mientras carga Pedidos | Navegación entre Pedidos, Clientes y Productos |
+|---|---|
+| <img src="Evidencias/Semana%207/03.%20Retroalimentacion/Titulo%20durante%20la%20carga%20-%20Celular.gif" width="240"> | <img src="Evidencias/Semana%207/03.%20Retroalimentacion/Navegacion%20-%20Celular.gif" width="240"> |
 
-### 3. Notificaciones de progreso
+### 4. Vistas conectadas a los ViewModels
 
-| Clientes | Catálogo | Pedidos | Tablet |
+**Inicio (MainViewModel)**
+
+| Carga inicial e Inicio | Inicio actualizado al final de las pruebas |
+|---|---|
+| <img src="Evidencias/Semana%207/04.%20Pruebas%20manuales/Inicio%20-%20Celular.png" width="480"> | <img src="Evidencias/Semana%207/04.%20Pruebas%20manuales/Inicio%20actualizado%20-%20Celular.png" width="260"> |
+
+**Registro de clientes (RegistroViewModel → ConsultaViewModel)**
+
+| Correo inválido | Correo duplicado | Cliente registrado | Volver atrás |
 |---|---|---|---|
-| <img src="Evidencias/03.%20Notificaciones%20de%20progreso/Progreso%20clientes%20-%20Celular.png" width="180"> | <img src="Evidencias/03.%20Notificaciones%20de%20progreso/Progreso%20catalogo%20-%20Celular.png" width="180"> | <img src="Evidencias/03.%20Notificaciones%20de%20progreso/Progreso%20pedidos%20-%20Celular.png" width="180"> | <img src="Evidencias/04.%20Funcionalidades/Tablet/Progreso%20-%20Tablet.png" width="240"> |
+| <img src="Evidencias/Semana%207/04.%20Pruebas%20manuales/Error%20registro_CorreoInvalido%20-%20Celular.gif" width="180"> | <img src="Evidencias/Semana%207/04.%20Pruebas%20manuales/Error%20registro_CorreoDuplicado%20-%20Celular.gif" width="180"> | <img src="Evidencias/Semana%207/04.%20Pruebas%20manuales/Cliente%20registrado%20-%20Celular.gif" width="180"> | <img src="Evidencias/Semana%207/04.%20Pruebas%20manuales/Volver%20atras%20-%20Celular.gif" width="180"> |
 
-### 4. Funcionalidades integradas — Celular
+**Pedidos (RegistroViewModel → ConsultaViewModel)**
 
-**Clientes**
-
-| Lista de clientes | Error de correo | Error de teléfono | Cliente registrado |
-|---|---|---|---|
-| <img src="Evidencias/04.%20Funcionalidades/Celular/Clientes%20-%20Celular.png" width="180"> | <img src="Evidencias/04.%20Funcionalidades/Celular/Error%20registro%20correo%20-%20Celular.png" width="180"> | <img src="Evidencias/04.%20Funcionalidades/Celular/Error%20registro%20telefono%20-%20Celular.png" width="180"> | <img src="Evidencias/04.%20Funcionalidades/Celular/Cliente%20registrado%20-%20Celular.png" width="180"> |
-
-**Pedidos**
-
-| Error sin cliente | Pedido con descuento | Pedido creado | Avanzar estado (error al estar entregado) |
-|---|---|---|---|
-| <img src="Evidencias/04.%20Funcionalidades/Celular/Error%20pedido%20sin%20cliente%20-%20Celular.png" width="180"> | <img src="Evidencias/04.%20Funcionalidades/Celular/Pedido%20con%20descuento%20-%20Celular.png" width="180"> | <img src="Evidencias/04.%20Funcionalidades/Celular/Pedido%20creado%20-%20Celular.png" width="180"> | <img src="Evidencias/04.%20Funcionalidades/Celular/Avanzar%20estado%20-%20Celular.png" width="180"> |
-
-**Estadísticas, productos e Inicio**
-
-| Estadísticas | Productos | Inicio actualizado |
+| Pedido sin cliente | Nuevo pedido con descuento y pedido creado | Avanzar estado hasta Entregado |
 |---|---|---|
-| <img src="Evidencias/04.%20Funcionalidades/Celular/Estadisticas%20-%20Celular.png" width="200"> | <img src="Evidencias/04.%20Funcionalidades/Celular/Productos%20-%20Celular.png" width="200"> | <img src="Evidencias/04.%20Funcionalidades/Celular/Inicio%20actualizado%20-%20Celular.png" width="200"> |
+| <img src="Evidencias/Semana%207/04.%20Pruebas%20manuales/Error%20crear%20pedido_SinUsuario%20-%20Celular.gif" width="200"> | <img src="Evidencias/Semana%207/04.%20Pruebas%20manuales/Nuevo%20pedido%20con%20descuento%20-%20Celular.gif" width="200"> | <img src="Evidencias/Semana%207/04.%20Pruebas%20manuales/Avanzar%20estado%20-%20Celular.gif" width="200"> |
 
-### 5. Funcionalidades integradas — Tablet
+**Rotación de pantalla (los ViewModels conservan el estado)**
 
-| Nuevo pedido | Estadísticas |
+| Pedidos y navegación en horizontal | Nuevo pedido a medio llenar |
 |---|---|
-| <img src="Evidencias/04.%20Funcionalidades/Tablet/Nuevo%20pedido%20-%20Tablet.png" width="320"> | <img src="Evidencias/04.%20Funcionalidades/Tablet/Estadisticas%20-%20Tablet.png" width="320"> |
-
-### 6. Ajustes realizados a partir de las pruebas
-
-**Correo duplicado (prueba 8).** Antes, un cliente con otro nombre podía registrarse con un correo ya usado. Ahora se rechaza con un mensaje.
-
-| Antes | Después |
-|---|---|
-| <img src="Evidencias/04.%20Funcionalidades/Celular/Ajuste%20antes%20-%20Correo%20duplicado.png" width="220"> | <img src="Evidencias/04.%20Funcionalidades/Celular/Ajuste%20despues%20-%20Correo%20duplicado.png" width="220"> |
-
-**Botones desalineados (prueba 13).** En las tarjetas con textos cortos, el botón "Pasar a…" quedaba al centro. Ahora todos quedan alineados a la derecha.
-
-| Antes | Después |
-|---|---|
-| <img src="Evidencias/04.%20Funcionalidades/Celular/Ajuste%20antes%20-%20Botones%20desalineados%20-%20Celular.png" width="220"> | <img src="Evidencias/04.%20Funcionalidades/Celular/Pedido%20creado%20-%20Celular.png" width="220"> |
-
-**Rotación en Nuevo pedido (prueba 18).** Antes, al girar la tablet se perdían el cliente y las cantidades. Ahora se conservan.
-
-| Antes: vertical con datos | Antes: al girar, datos perdidos |
-|---|---|
-| <img src="Evidencias/04.%20Funcionalidades/Tablet/Ajuste%20antes%20-%20Rotacion%20nuevo%20pedido%20P1%20-%20Tablet.png" width="260"> | <img src="Evidencias/04.%20Funcionalidades/Tablet/Ajuste%20antes%20-%20Rotacion%20nuevo%20pedido%20P2%20-%20Tablet.png" width="320"> |
-
-| Después: horizontal con datos | Después: al girar, datos conservados |
-|---|---|
-| <img src="Evidencias/04.%20Funcionalidades/Tablet/Ajuste%20despues%20-%20Rotacion%20nuevo%20pedido%20P1%20-%20Tablet.png" width="320"> | <img src="Evidencias/04.%20Funcionalidades/Tablet/Ajuste%20despues%20-%20Rotacion%20nuevo%20pedido%20P2%20-%20Tablet.png" width="260"> |
+| <img src="Evidencias/Semana%207/04.%20Pruebas%20manuales/Rotacion%20Formulario%20-%20Celular.gif" width="240"> | <img src="Evidencias/Semana%207/04.%20Pruebas%20manuales/Rotacion%20Formulario%202%20-%20Celular.gif" width="240"> |
 
 ## Versiones anteriores
 
 - Semana 4: tag `semana-4`
 - Semana 5: tag `semana-5`
- 
+- Semana 6: tag `semana-6` (animaciones, menú desplegable e indicadores de progreso; sus evidencias están en `Evidencias/Semana 6`)
