@@ -74,12 +74,13 @@ fun TarjetaPedido(
             Text("Estado: ${estado.etiqueta}")
             Text("Total: ${formatearPrecio(pedido.calcularTotal())}")
 
-            if (alAvanzarEstado != null) {
+            // El botón solo aparece si el pedido tiene un estado siguiente.
+            // Un pedido entregado queda en "Entregado" de forma permanente.
+            val siguiente = estado.siguiente
+            if (alAvanzarEstado != null && siguiente != null) {
                 Spacer(Modifier.height(6.dp))
-                // Si ya está entregado, el botón sigue activo para probar el mensaje de error.
-                val textoBoton = estado.siguiente?.let { "Pasar a ${it.etiqueta}" } ?: "Avanzar estado"
                 FilledTonalButton(onClick = alAvanzarEstado, modifier = Modifier.align(Alignment.End)) {
-                    Text(textoBoton)
+                    Text("Pasar a ${siguiente.etiqueta}")
                 }
             }
         }
