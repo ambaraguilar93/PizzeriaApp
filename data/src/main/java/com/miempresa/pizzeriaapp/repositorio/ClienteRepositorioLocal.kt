@@ -13,9 +13,9 @@ class ClienteRepositorioLocal : ClienteRepositorio {
 
     private val clientes = DatosDeEjemplo.clientes.toMutableList()
 
-    override suspend fun obtenerClientes(): List<Cliente> {
+    override suspend fun obtenerClientes(): Resultado<List<Cliente>> {
         delay(LATENCIA_LECTURA)
-        return clientes.toList()
+        return ejecutarSeguro { clientes.toList() }
     }
 
     override suspend fun registrarCliente(

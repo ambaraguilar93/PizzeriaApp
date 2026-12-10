@@ -13,9 +13,9 @@ class PedidoRepositorioLocal : PedidoRepositorio {
 
     private val pedidos = DatosDeEjemplo.pedidos().toMutableList()
 
-    override suspend fun obtenerPedidos(): List<Pedido> {
+    override suspend fun obtenerPedidos(): Resultado<List<Pedido>> {
         delay(LATENCIA_LECTURA)
-        return pedidos.toList()
+        return ejecutarSeguro { pedidos.toList() }
     }
 
     override suspend fun crearPedido(
