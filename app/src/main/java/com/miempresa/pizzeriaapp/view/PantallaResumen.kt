@@ -32,6 +32,8 @@ fun PantallaResumen(
             style = MaterialTheme.typography.headlineSmall
         )
 
+        estado.mensaje?.let { MensajeEstado(it) }
+
         TarjetaResumen(estado)
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -88,6 +90,20 @@ fun PantallaResumenPreview() {
                 totalClientes = 2,
                 totalPedidos = 2,
                 ultimoCliente = "Diego Muñoz"
+            ),
+            alIrA = {}
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "Resumen con error")
+@Composable
+fun PantallaResumenErrorPreview() {
+    PizzeriaAppTheme {
+        PantallaResumen(
+            estado = EstadoMain(
+                cargando = false,
+                mensaje = "Error: No se pudo completar la operación. Intenta nuevamente."
             ),
             alIrA = {}
         )

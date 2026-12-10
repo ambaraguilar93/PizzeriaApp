@@ -181,7 +181,10 @@ fun AppPizzeria(
                             mensaje = estadoConsulta.mensaje,
                             alAvanzarEstado = consultaViewModel::avanzarEstado
                         )
-                        Pantalla.PRODUCTOS -> PantallaProductos(catalogo = estadoConsulta.catalogo)
+                        Pantalla.PRODUCTOS -> PantallaProductos(
+                            catalogo = estadoConsulta.catalogo,
+                            mensaje = estadoConsulta.mensaje
+                        )
                     }
                 }
             }
