@@ -79,6 +79,28 @@ tres ViewModels compartan la misma información.
 | Durante la carga, la barra superior mostraba el título de la pantalla anterior aunque el mensaje ya anunciaba el destino. | `navegarA()` cambiaba la pantalla recién después del `delay` de la carga. | `MainViewModel.navegarA()` cambia la pantalla de inmediato; el título, la flecha de volver, el menú y el mensaje del indicador muestran el mismo destino desde el primer momento. Prueba automatizada: `MainViewModelTest.navegarA_cambiaElTituloAntesDeQueTermineLaCarga`. |
 | El indicador de progreso tenía una duración fija. | El tiempo de carga estaba en el ViewModel (`delay(TIEMPO_CARGA)`), separado de los datos. | Los repositorios son `suspend` y su latencia simulada está en las implementaciones `Local` (Productos 400 ms, Clientes 600 ms, Pedidos 900 ms). El indicador se ve exactamente mientras el repositorio responde. Al conectar una base de datos o API solo cambia la implementación. Prueba automatizada: `ConsultaViewModelTest.cargarPedidos_elIndicadorDuraLoQueTardaElRepositorio`. |
 
+## Mejoras según la retroalimentación de la semana 7
+
+> Retroalimentación: *"revisar cómo responde la aplicación ante errores inesperados de acceso a datos cuando se conecte a fuentes externas"*.
+
+**Problema detectado:** las escrituras (registrar cliente, crear pedido, avanzar estado) ya devolvían `Resultado`, pero las
+**lecturas** (`obtenerClientes`, `obtenerPedidos`, `obtenerCatalogo`) devolvían la lista directamente y los ViewModels no
+manejaban fallos. Con datos en memoria nunca fallan, pero con una API o base de datos un error (por ejemplo, sin conexión)
+habría cerrado la aplicación o dejado el indicador de carga girando indefinidamente.
+
+| Paso | Capa | Cambio |
+|---|---|---|
+| 1 | `:utils` — `Resultado.kt` | `ejecutarSeguro` ahora también convierte errores inesperados (`Exception`) en `Resultado.Error` con un mensaje amigable, sin mostrar detalles técnicos al usuario. Relanza `CancellationException` (va primero porque es subclase de `IllegalStateException`) para no interferir con la cancelación de corrutinas al salir de una pantalla. |
+| 2 | `:data` — interfaces | Las lecturas de `ClienteRepositorio`, `PedidoRepositorio` y `ProductoRepositorio` devuelven `Resultado<List<…>>`. El contrato declara que la lectura puede fallar y el compilador obliga a manejar ambos casos. |
+| 3 | `:data` — implementaciones `Local` | Las lecturas se envuelven en `ejecutarSeguro`, igual que las escrituras. Al reemplazarlas por una fuente externa, el manejo de errores ya está en su lugar. |
+| 4 | `:app` — ViewModels | Ante un `Resultado.Error`, cada carga apaga `cargando`, vacía la lista (para no mostrar datos desactualizados) y guarda el mensaje. Cuando una pantalla necesita dos lecturas (Inicio y Nuevo pedido), solo se considera éxito si ambas funcionan. `EstadoMain` incorpora el campo `mensaje`. |
+| 5 | `:app` — Vistas | `PantallaResumen` y `PantallaProductos` muestran el error con el composable `MensajeEstado`, igual que el resto de las pantallas. Se agregaron previews con el estado de error. |
+
+Pruebas automatizadas: `ResultadoTest` (2), `MainViewModelTest.alIniciar_siFallaUnaLecturaMuestraElErrorYApagaLaCarga`,
+`ConsultaViewModelTest.cargarCatalogo_siFallaQuedaVacioYMuestraElError` y
+`RegistroViewModelTest.cargarFormularioPedido_siFallaElCatalogoMuestraElError`. Los repositorios falsos incorporan
+`errorAlLeer` para simular un fallo de lectura sin depender de una conexión real.
+
 ## Estructura del proyecto
 
 ```
@@ -90,6 +112,7 @@ tres ViewModels compartan la misma información.
         ├─ Dependencias.kt  Repositorios compartidos
         └─ MainActivity.kt  Fábricas de ViewModels y contenedor de la app
         test/…/viewmodel/   Pruebas de ViewModels e integración
+        test/…/util/        Pruebas de ejecutarSeguro (ResultadoTest)
 :data  com.miempresa.pizzeriaapp
         ├─ modelo/          Cliente, Pedido, Producto, Catalogo       → Model
         ├─ negocio/         Operaciones (totales, IVA, descuento, estadísticas)
@@ -114,14 +137,15 @@ Todas las versiones se gestionan en `gradle/libs.versions.toml`.
 Se ejecutan sin emulador con `.\gradlew :app:testDebugUnitTest`. Usan tiempo virtual de corrutinas, así que la latencia
 de los repositorios no hace esperar. El reporte queda en `app/build/reports/tests/testDebugUnitTest/index.html`.
 
-**Resultado: 12 pruebas, 0 fallas (100 %).**
+**Resultado: 17 pruebas, 0 fallas (100 %).**
 
 | Clase | Qué verifica | Pruebas |
 |---|---|---|
-| `MainViewModelTest` | El resumen se carga desde los repositorios al iniciar; el título cambia antes de que termine la carga; el botón atrás vuelve a la pantalla correcta. | 3 |
-| `ConsultaViewModelTest` | El indicador dura lo que tarda el repositorio; el mensaje de registro llega a la lista; avanzar un pedido actualiza su estado y las estadísticas. | 3 |
-| `RegistroViewModelTest` | Un registro exitoso avisa para navegar; un error del repositorio se muestra y no navega; los totales en vivo aplican descuento e IVA del Modelo. | 3 |
+| `MainViewModelTest` | El resumen se carga desde los repositorios al iniciar; el título cambia antes de que termine la carga; el botón atrás vuelve a la pantalla correcta; si falla una lectura se apaga la carga y se muestra el error sin datos a medias. | 4 |
+| `ConsultaViewModelTest` | El indicador dura lo que tarda el repositorio; el mensaje de registro llega a la lista; avanzar un pedido actualiza su estado y las estadísticas; si falla la carga del catálogo, la lista queda vacía y se muestra el error. | 4 |
+| `RegistroViewModelTest` | Un registro exitoso avisa para navegar; un error del repositorio se muestra y no navega; los totales en vivo aplican descuento e IVA del Modelo; si falla la carga del formulario de pedido se muestra el error. | 4 |
 | `IntegracionTest` | Con los tres ViewModels y los repositorios reales compartidos: un cliente registrado aparece en Clientes y en Inicio; un pedido creado actualiza la lista y las estadísticas; un registro inválido no modifica los datos. | 3 |
+| `ResultadoTest` | Un error inesperado (`IOException`) se convierte en `Resultado.Error` con un mensaje amigable; la cancelación de corrutinas (`CancellationException`) no se atrapa. | 2 |
 
 Las pruebas de ViewModel usan repositorios falsos (`RepositoriosFalsos.kt`) que implementan las mismas interfaces,
 lo que demuestra el desacoplamiento entre ViewModel y Modelo.
@@ -204,3 +228,4 @@ por lo que todas las pruebas se hicieron en una misma sesión, en el orden de la
 - Semana 4: tag `semana-4`
 - Semana 5: tag `semana-5`
 - Semana 6: tag `semana-6` (animaciones, menú desplegable e indicadores de progreso; sus evidencias están en `Evidencias/Semana 6`)
+- Semana 7: tag `semana-7` (reestructuración MVVM con SOLID y KISS, sus evidencias están en `Evidencias/Semana 7`)
