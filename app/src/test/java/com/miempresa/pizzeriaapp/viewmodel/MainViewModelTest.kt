@@ -64,4 +64,18 @@ class MainViewModelTest {
         viewModel.navegarA(Pantalla.PRODUCTOS)
         assertEquals(Pantalla.INICIO, viewModel.destinoAlVolver())
     }
+
+    // Si una de las dos lecturas falla, el indicador se apaga y se muestra el error.
+    @Test
+    fun alIniciar_siFallaUnaLecturaMuestraElErrorYApagaLaCarga() = runTest {
+        val pedidos = PedidoRepositorioFalso().apply { errorAlLeer = "Sin conexión." }
+        val viewModel = MainViewModel(ClienteRepositorioFalso(), pedidos)
+
+        advanceUntilIdle()
+
+        val estado = viewModel.estado.value!!
+        assertFalse(estado.cargando)
+        assertEquals("Error: Sin conexión.", estado.mensaje)
+        assertEquals(0, estado.totalClientes)
+    }
 }

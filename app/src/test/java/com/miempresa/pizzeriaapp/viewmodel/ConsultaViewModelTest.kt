@@ -70,4 +70,20 @@ class ConsultaViewModelTest {
         assertEquals("Pedido N° 1 pasó a 'Listo'.", estado.mensaje)
         assertFalse(estado.procesando)
     }
+
+    @Test
+    fun cargarCatalogo_siFallaQuedaVacioYMuestraElError() = runTest {
+        val productos = ProductoRepositorioFalso().apply { errorAlLeer = "Sin conexión." }
+        val viewModel =
+            ConsultaViewModel(ClienteRepositorioFalso(), PedidoRepositorioFalso(), productos)
+
+        viewModel.cargarCatalogo()
+        advanceUntilIdle()
+
+        val estado = viewModel.estado.value!!
+        assertFalse(estado.cargando)
+        assertTrue(estado.catalogo.isEmpty())
+        assertEquals("Error: Sin conexión.", estado.mensaje)
+    }
 }
+

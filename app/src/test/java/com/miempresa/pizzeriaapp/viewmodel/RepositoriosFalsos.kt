@@ -25,10 +25,12 @@ class ClienteRepositorioFalso(
 
     private val clientes = clientesIniciales.toMutableList()
     var errorAlRegistrar: String? = null
+    var errorAlLeer: String? = null
 
-    override suspend fun obtenerClientes(): List<Cliente> {
+    override suspend fun obtenerClientes(): Resultado<List<Cliente>> {
         delay(latencia)
-        return clientes.toList()
+        errorAlLeer?.let { return Resultado.Error(it) }
+        return Resultado.Exito(clientes.toList())
     }
 
     override suspend fun registrarCliente(
@@ -51,10 +53,12 @@ class PedidoRepositorioFalso(
 ) : PedidoRepositorio {
 
     private val pedidos = pedidosIniciales.toMutableList()
+    var errorAlLeer: String? = null
 
-    override suspend fun obtenerPedidos(): List<Pedido> {
+    override suspend fun obtenerPedidos(): Resultado<List<Pedido>> {
         delay(latencia)
-        return pedidos.toList()
+        errorAlLeer?.let { return Resultado.Error(it) }
+        return Resultado.Exito(pedidos.toList())
     }
 
     override suspend fun crearPedido(
@@ -78,8 +82,12 @@ class PedidoRepositorioFalso(
 }
 
 class ProductoRepositorioFalso(private val latencia: Long = 0L) : ProductoRepositorio {
-    override suspend fun obtenerCatalogo(): List<Producto> {
+
+    var errorAlLeer: String? = null                       // NUEVO
+
+    override suspend fun obtenerCatalogo(): Resultado<List<Producto>> {
         delay(latencia)
-        return CATALOGO_PRUEBA
+        errorAlLeer?.let { return Resultado.Error(it) }
+        return Resultado.Exito(CATALOGO_PRUEBA)
     }
 }
