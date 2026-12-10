@@ -43,29 +43,52 @@ class ConsultaViewModel(
     fun cargarClientes(mensaje: String? = null) {
         _estado.value = estadoActual.copy(cargando = true, mensaje = null)
         viewModelScope.launch {
-            val clientes = clienteRepositorio.obtenerClientes()
-            _estado.value = estadoActual.copy(cargando = false, clientes = clientes, mensaje = mensaje)
+            _estado.value = when (val resultado = clienteRepositorio.obtenerClientes()) {
+                is Resultado.Exito -> estadoActual.copy(
+                    cargando = false,
+                    clientes = resultado.valor,
+                    mensaje = mensaje
+                )
+                is Resultado.Error -> estadoActual.copy(
+                    cargando = false,
+                    clientes = emptyList(),
+                    mensaje = "Error: ${resultado.mensaje}"
+                )
+            }
         }
     }
 
     fun cargarPedidos(mensaje: String? = null) {
         _estado.value = estadoActual.copy(cargando = true, mensaje = null)
         viewModelScope.launch {
-            val pedidos = pedidoRepositorio.obtenerPedidos()
-            _estado.value = estadoActual.copy(
-                cargando = false,
-                pedidos = pedidos,
-                estadisticas = calcularEstadisticas(pedidos),   // la regla está en el Modelo (Operaciones.kt)
-                mensaje = mensaje
-            )
+            _estado.value = when (val resultado = pedidoRepositorio.obtenerPedidos()) {
+                is Resultado.Exito -> estadoActual.copy(
+                    cargando = false,
+                    pedidos = resultado.valor,
+                    estadisticas = calcularEstadisticas(resultado.valor),
+                    mensaje = mensaje
+                )
+                is Resultado.Error -> estadoActual.copy(
+                    cargando = false,
+                    pedidos = emptyList(),
+                    estadisticas = null,
+                    mensaje = "Error: ${resultado.mensaje}"
+                )
+            }
         }
     }
 
     fun cargarCatalogo() {
         _estado.value = estadoActual.copy(cargando = true, mensaje = null)
         viewModelScope.launch {
-            val catalogo = productoRepositorio.obtenerCatalogo()
-            _estado.value = estadoActual.copy(cargando = false, catalogo = catalogo)
+            _estado.value = when (val resultado = productoRepositorio.obtenerCatalogo()) {
+                is Resultado.Exito -> estadoActual.copy(cargando = false, catalogo = resultado.valor)
+                is Resultado.Error -> estadoActual.copy(
+                    cargando = false,
+                    catalogo = emptyList(),
+                    mensaje = "Error: ${resultado.mensaje}"
+                )
+            }
         }
     }
 

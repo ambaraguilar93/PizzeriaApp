@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.miempresa.pizzeriaapp.modelo.Pedido
 import com.miempresa.pizzeriaapp.repositorio.ClienteRepositorio
 import com.miempresa.pizzeriaapp.repositorio.PedidoRepositorio
+import com.miempresa.pizzeriaapp.util.Resultado
 import kotlinx.coroutines.launch
 
 // Estado de la pantalla principal.
@@ -16,7 +17,8 @@ data class EstadoMain(
     val totalClientes: Int = 0,
     val totalPedidos: Int = 0,
     val ultimoCliente: String? = null,
-    val ultimosPedidos: List<Pedido> = emptyList()
+    val ultimosPedidos: List<Pedido> = emptyList(),
+    val mensaje: String? = null
 )
 
 // Coordina la navegación y carga el resumen de la pantalla de Inicio.
@@ -47,17 +49,32 @@ class MainViewModel(
 
     // El indicador se ve exactamente mientras los repositorios responden.
     private fun cargarResumen() {
-        _estado.value = estadoActual.copy(cargando = true)
+        _estado.value = estadoActual.copy(cargando = true, mensaje = null)
         viewModelScope.launch {
             val clientes = clienteRepositorio.obtenerClientes()
             val pedidos = pedidoRepositorio.obtenerPedidos()
-            _estado.value = estadoActual.copy(
-                cargando = false,
-                totalClientes = clientes.size,
-                totalPedidos = pedidos.size,
-                ultimoCliente = clientes.lastOrNull()?.nombre,
-                ultimosPedidos = pedidos.takeLast(3).reversed()   // los 3 más recientes primero
-            )
+
+            // El resumen necesita ambas listas, solo es éxito si las dos lecturas funcionaron.
+            _estado.value = if (clientes is Resultado.Exito && pedidos is Resultado.Exito) {
+                estadoActual.copy(
+                    cargando = false,
+                    totalClientes = clientes.valor.size,
+                    totalPedidos = pedidos.valor.size,
+                    ultimoCliente = clientes.valor.lastOrNull()?.nombre,
+                    ultimosPedidos = pedidos.valor.takeLast(3).reversed()   // los 3 más recientes primero
+                )
+            } else {
+                // Se toma el mensaje de la lectura que falló.
+                val error = (clientes as? Resultado.Error) ?: (pedidos as? Resultado.Error)
+                estadoActual.copy(
+                    cargando = false,
+                    totalClientes = 0,
+                    totalPedidos = 0,
+                    ultimoCliente = null,
+                    ultimosPedidos = emptyList(),
+                    mensaje = "Error: ${error?.mensaje}"
+                )
+            }
         }
     }
 }
