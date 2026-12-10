@@ -7,7 +7,7 @@ import com.miempresa.pizzeriaapp.util.Resultado
 interface ClienteRepositorio {
 
     // Devuelve todos los clientes registrados.
-    suspend fun obtenerClientes(): List<Cliente>
+    suspend fun obtenerClientes(): Resultado<List<Cliente>>
 
     // Valida los datos y registra el cliente.
     suspend fun registrarCliente(
