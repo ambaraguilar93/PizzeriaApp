@@ -28,6 +28,9 @@ import com.miempresa.pizzeriaapp.ui.theme.PizzeriaAppTheme
 import com.miempresa.pizzeriaapp.util.formatearPrecio
 import com.miempresa.pizzeriaapp.negocio.expandirCantidades
 
+// Largo máximo de las notas del pedido.
+private const val MAX_NOTAS = 100
+
 // Formulario de pedido para elegir cliente, cantidades por producto y notas.
 @Composable
 fun PantallaNuevoPedido(
@@ -52,67 +55,91 @@ fun PantallaNuevoPedido(
     // Se recalcula cada vez que cambia una cantidad.
     val totales = calcularTotalesPedido(cantidades)
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        // Selección de cliente.
-        Text("Cliente", style = MaterialTheme.typography.titleMedium)
-        Box {
-            OutlinedButton(onClick = { listaClientesAbierta = true }, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Default.Person, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(clienteElegido?.nombre ?: "Seleccionar cliente", modifier = Modifier.weight(1f))
-                Icon(Icons.Default.ArrowDropDown, contentDescription = null)
-            }
-            DropdownMenu(
-                expanded = listaClientesAbierta,
-                onDismissRequest = { listaClientesAbierta = false }
-            ) {
-                clientes.forEach { cliente ->
-                    DropdownMenuItem(
-                        text = { Text(cliente.nombre) },
-                        onClick = {
-                            correoClienteElegido = cliente.correo
-                            listaClientesAbierta = false
-                        }
-                    )
+    // Validación en tiempo real: qué falta para poder crear el pedido.
+    val faltaCliente = clienteElegido == null
+    val faltanProductos = cantidades.values.sum() == 0
+    val pedidoValido = !faltaCliente && !faltanProductos
+
+    // Box centra el formulario cuando la pantalla es más ancha que el máximo.
+    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = ANCHO_MAXIMO_FORMULARIO)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Selección de cliente.
+            Text("Cliente", style = MaterialTheme.typography.titleMedium)
+            Box {
+                OutlinedButton(onClick = { listaClientesAbierta = true }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.Person, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(clienteElegido?.nombre ?: "Seleccionar cliente", modifier = Modifier.weight(1f))
+                    Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                }
+                DropdownMenu(
+                    expanded = listaClientesAbierta,
+                    onDismissRequest = { listaClientesAbierta = false }
+                ) {
+                    clientes.forEach { cliente ->
+                        DropdownMenuItem(
+                            text = { Text(cliente.nombre) },
+                            onClick = {
+                                correoClienteElegido = cliente.correo
+                                listaClientesAbierta = false
+                            }
+                        )
+                    }
                 }
             }
-        }
 
-        // Cantidades
-        Text("Productos", style = MaterialTheme.typography.titleMedium)
-        catalogo.forEach { producto ->
-            FilaCantidad(
-                producto = producto,
-                cantidad = cantidades[producto] ?: 0,
-                alCambiar = { nueva -> cantidadesPorNombre = cantidadesPorNombre + (producto.nombre to nueva) }
+            // Cantidades
+            Text("Productos", style = MaterialTheme.typography.titleMedium)
+            catalogo.forEach { producto ->
+                FilaCantidad(
+                    producto = producto,
+                    cantidad = cantidades[producto] ?: 0,
+                    alCambiar = { nueva -> cantidadesPorNombre = cantidadesPorNombre + (producto.nombre to nueva) }
+                )
+            }
+
+            // Notas con contador: no deja escribir más de MAX_NOTAS caracteres.
+            OutlinedTextField(
+                value = notas,
+                onValueChange = { if (it.length <= MAX_NOTAS) notas = it },
+                label = { Text("Notas (opcional)") },
+                placeholder = { Text("Ej: sin cebolla") },
+                supportingText = { Text("${notas.length}/$MAX_NOTAS") },
+                modifier = Modifier.fillMaxWidth()
             )
-        }
 
-        OutlinedTextField(
-            value = notas,
-            onValueChange = { notas = it },
-            label = { Text("Notas (opcional)") },
-            placeholder = { Text("Ej: sin cebolla") },
-            modifier = Modifier.fillMaxWidth()
-        )
+            TarjetaTotales(totales)
 
-        TarjetaTotales(totales)
+            mensaje?.let { MensajeEstado(it) }
 
-        mensaje?.let { MensajeEstado(it) }
-
-        Button(
-            onClick = { alCrearPedido(clienteElegido, cantidades, notas) },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Icon(Icons.Default.Check, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text("Crear pedido")
+            // El botón solo se activa cuando el pedido tiene cliente y al menos un producto.
+            Button(
+                onClick = { alCrearPedido(clienteElegido, cantidades, notas) },
+                enabled = pedidoValido,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.Check, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Crear pedido")
+            }
+            if (!pedidoValido) {
+                val faltantes = listOfNotNull(
+                    "un cliente".takeIf { faltaCliente },
+                    "al menos un producto".takeIf { faltanProductos }
+                )
+                Text(
+                    "Para crear el pedido, elige ${faltantes.joinToString(" y ")}.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }

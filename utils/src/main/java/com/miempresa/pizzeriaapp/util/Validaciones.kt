@@ -35,3 +35,24 @@ fun formatearTelefono(entrada: String): String? {
     val numero = completo.drop(2)
     return "+56 (${numero.take(3)}) ${numero.substring(3, 6)}-${numero.takeLast(4)}"
 }
+// Validación en tiempo real (formularios): devuelven el mensaje de error, o null si el dato es válido.
+fun validarNombre(nombre: String): String? = when {
+    nombre.isBlank() -> "Ingresa el nombre."
+    !esNombreValido(nombre) -> "Solo letras y espacios (mínimo 2)."
+    else -> null
+}
+
+fun validarDireccion(direccion: String): String? =
+    if (direccion.isBlank()) "Ingresa la dirección." else null
+
+fun validarTelefono(telefono: String): String? = when {
+    telefono.isBlank() -> "Ingresa el teléfono."
+    formatearTelefono(telefono) == null -> "Debe tener 10 dígitos, ej: 9876543210."
+    else -> null
+}
+
+fun validarCorreo(correo: String): String? = when {
+    correo.isBlank() -> "Ingresa el correo."
+    !esCorreoValido(correo) -> "Formato: nombre@correo.cl"
+    else -> null
+}
