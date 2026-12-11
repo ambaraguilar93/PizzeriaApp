@@ -5,6 +5,7 @@ import com.miempresa.pizzeriaapp.modelo.CategoriaProducto
 import com.miempresa.pizzeriaapp.modelo.Producto
 import com.miempresa.pizzeriaapp.modelo.EstadoPedido
 import com.miempresa.pizzeriaapp.modelo.Pedido
+import com.miempresa.pizzeriaapp.modelo.Repartidor
 import kotlin.math.roundToInt
 
 
@@ -55,7 +56,8 @@ data class EstadisticasVentas(
 }
 
 // Calcula las estadísticas a partir de los pedidos registrados.
-fun calcularEstadisticas(pedidos: List<Pedido>): EstadisticasVentas {
+fun calcularEstadisticas(todos: List<Pedido>): EstadisticasVentas {
+    val pedidos = todos.filter { it.estado != EstadoPedido.CANCELADO }   // los cancelados no son ventas
     val vendidos = pedidos.flatMap { it.productos }
     val totalRecaudado = pedidos.sumOf { it.calcularTotal() }   // con descuentos e IVA
     val entregados = pedidos.count { it.estado == EstadoPedido.ENTREGADO }
@@ -74,4 +76,12 @@ fun calcularEstadisticas(pedidos: List<Pedido>): EstadisticasVentas {
             .sortedByDescending { it.second },
         unidadesTotales = vendidos.size
     )
+}
+
+// Asigna el repartidor con menos pedidos en camino (si hay empate, el primero de la lista).
+fun elegirRepartidor(repartidores: List<Repartidor>, pedidos: List<Pedido>): Repartidor {
+    require(repartidores.isNotEmpty()) { "No hay repartidores disponibles." }
+    return repartidores.minBy { repartidor ->
+        pedidos.count { it.repartidor == repartidor && it.estado == EstadoPedido.EN_CAMINO }
+    }
 }

@@ -1,8 +1,10 @@
 package com.miempresa.pizzeriaapp.viewmodel
 
 import com.miempresa.pizzeriaapp.modelo.Cliente
+import com.miempresa.pizzeriaapp.modelo.EstadoPedido
 import com.miempresa.pizzeriaapp.modelo.Pedido
 import com.miempresa.pizzeriaapp.modelo.Producto
+import com.miempresa.pizzeriaapp.modelo.Repartidor
 import com.miempresa.pizzeriaapp.modelo.crearCatalogo
 import com.miempresa.pizzeriaapp.negocio.expandirCantidades
 import com.miempresa.pizzeriaapp.repositorio.ClienteRepositorio
@@ -17,6 +19,8 @@ import kotlinx.coroutines.delay
 
 val CLIENTE_PRUEBA = Cliente("Camila Rojas", "Av. Providencia 1234", "+56 (987) 654-3210", "camila@correo.cl")
 val CATALOGO_PRUEBA = crearCatalogo()
+
+val REPARTIDOR_PRUEBA = Repartidor("Matías Soto", "+56 (955) 111-2222", "Moto")
 
 class ClienteRepositorioFalso(
     private val latencia: Long = 0L,
@@ -75,8 +79,19 @@ class PedidoRepositorioFalso(
 
     override suspend fun avanzarEstado(pedido: Pedido): Resultado<Pedido> {
         delay(latencia)
-        val siguiente = pedido.estado.siguiente ?: return Resultado.Error("El pedido N° ${pedido.id} ya fue entregado.")
+        val siguiente = pedido.estado.siguiente
+            ?: return Resultado.Error("El pedido N° ${pedido.id} está '${pedido.estado.etiqueta}' y no puede avanzar.")
+        if (siguiente == EstadoPedido.EN_CAMINO) pedido.asignarRepartidor(REPARTIDOR_PRUEBA)
         pedido.cambiarEstado(siguiente)
+        return Resultado.Exito(pedido)
+    }
+
+    override suspend fun cancelarPedido(pedido: Pedido): Resultado<Pedido> {
+        delay(latencia)
+        if (!pedido.estado.sePuedeCancelar) {
+            return Resultado.Error("El pedido N° ${pedido.id} está '${pedido.estado.etiqueta}' y ya no se puede cancelar.")
+        }
+        pedido.cancelar()
         return Resultado.Exito(pedido)
     }
 }

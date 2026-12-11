@@ -8,9 +8,21 @@ enum class EstadoPedido(val etiqueta: String) {
     EN_PREPARACION("En preparación"),
     LISTO("Listo"),
     EN_CAMINO("En camino"),
-    ENTREGADO("Entregado");
+    ENTREGADO("Entregado"),
+    CANCELADO("Cancelado");
 
-    val siguiente: EstadoPedido? get() = entries.getOrNull(ordinal + 1)
+    // Flujo explícito, CANCELADO no forma parte del avance normal.
+    val siguiente: EstadoPedido?
+        get() = when (this) {
+            EN_PREPARACION -> LISTO
+            LISTO -> EN_CAMINO
+            EN_CAMINO -> ENTREGADO
+            ENTREGADO, CANCELADO -> null
+        }
+
+    // Solo se puede cancelar antes de que el pedido salga a reparto.
+    val sePuedeCancelar: Boolean
+        get() = this == EN_PREPARACION || this == LISTO
 }
 
 class Pedido(
@@ -30,7 +42,21 @@ class Pedido(
 
     var estado: EstadoPedido = estadoInicial
         private set
+    // Se asigna cuando el pedido sale a reparto.
+    var repartidor: Repartidor? = null
+        private set
 
+    fun asignarRepartidor(nuevo: Repartidor) {
+        check(estado == EstadoPedido.LISTO) { "Solo se asigna repartidor a un pedido listo." }
+        repartidor = nuevo
+    }
+
+    fun cancelar() {
+        check(estado.sePuedeCancelar) {
+            "El pedido N° $id está '${estado.etiqueta}' y ya no se puede cancelar."
+        }
+        estado = EstadoPedido.CANCELADO
+    }
     val totales: Totales = calcularTotales(productos)
 
     val cantidadPizzas: Int get() = contarPizzas(productos)
@@ -43,6 +69,9 @@ class Pedido(
             val permitido = estado.siguiente?.let { "El único cambio permitido es a '${it.etiqueta}'." }
                 ?: "El pedido ya está en su estado final."
             "No se puede pasar de '${estado.etiqueta}' a '${nuevoEstado.etiqueta}'. $permitido"
+        }
+        check(nuevoEstado != EstadoPedido.EN_CAMINO || repartidor != null) {
+            "Asigna un repartidor antes de enviar el pedido."
         }
         estado = nuevoEstado
     }

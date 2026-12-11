@@ -20,4 +20,7 @@ interface PedidoRepositorio {
 
     // Avanza el pedido al siguiente estado.
     suspend fun avanzarEstado(pedido: Pedido): Resultado<Pedido>
+
+    // Cancela un pedido que todavía no sale a reparto.
+    suspend fun cancelarPedido(pedido: Pedido): Resultado<Pedido>
 }
