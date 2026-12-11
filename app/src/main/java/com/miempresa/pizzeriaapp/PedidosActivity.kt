@@ -1,0 +1,177 @@
+package com.miempresa.pizzeriaapp
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.livedata.observeAsState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.miempresa.pizzeriaapp.ui.theme.PizzeriaAppTheme
+import com.miempresa.pizzeriaapp.view.BarraSuperior
+import com.miempresa.pizzeriaapp.view.PantallaNuevoPedido
+import com.miempresa.pizzeriaapp.view.PantallaPedidos
+import com.miempresa.pizzeriaapp.viewmodel.ConsultaViewModel
+import com.miempresa.pizzeriaapp.viewmodel.EstadoConsulta
+import com.miempresa.pizzeriaapp.viewmodel.EstadoRegistro
+import com.miempresa.pizzeriaapp.viewmodel.Pantalla
+import com.miempresa.pizzeriaapp.viewmodel.RegistroViewModel
+
+// Activity de gestión de pedidos: listado (con avanzar y cancelar) y formulario de nuevo pedido.
+class PedidosActivity : ComponentActivity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        // Pantalla que pidió la Activity que nos abrió (por defecto, el listado).
+        val pantallaInicial = intent.pantallaSolicitada() ?: Pantalla.PEDIDOS
+
+        setContent {
+            PizzeriaAppTheme {
+                AppPedidos(
+                    pantallaInicial = pantallaInicial,
+                    alSalir = { finish() },
+                    alIrAPrincipal = { destino ->
+                        startActivity(intentPrincipal(this, destino))
+                        finish()
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun AppPedidos(
+    pantallaInicial: Pantalla,
+    alSalir: () -> Unit,
+    alIrAPrincipal: (Pantalla) -> Unit,
+    registroViewModel: RegistroViewModel = viewModel(factory = registroViewModelFactory),
+    consultaViewModel: ConsultaViewModel = viewModel(factory = consultaViewModelFactory)
+) {
+    val estadoRegistro by registroViewModel.estado.observeAsState(EstadoRegistro())
+    val estadoConsulta by consultaViewModel.estado.observeAsState(EstadoConsulta())
+    val cargando = estadoRegistro.cargando || estadoConsulta.cargando
+
+    // rememberSaveable: la pantalla actual se mantiene al girar el teléfono.
+    var pantalla by rememberSaveable { mutableStateOf(pantallaInicial) }
+    var cargaInicialHecha by rememberSaveable { mutableStateOf(false) }
+
+    fun cargar(destino: Pantalla, mensaje: String? = null) {
+        if (destino == Pantalla.NUEVO_PEDIDO) registroViewModel.cargarFormularioPedido()
+        else consultaViewModel.cargarPedidos(mensaje)
+    }
+
+    fun navegar(destino: Pantalla, mensaje: String? = null) {
+        if (cargando) return
+        // Inicio, Clientes y Productos viven en MainActivity.
+        if (destino !in PANTALLAS_DE_PEDIDOS) {
+            alIrAPrincipal(destino)
+            return
+        }
+        if (destino == pantalla && mensaje == null) return
+        pantalla = destino
+        cargar(destino, mensaje)
+    }
+
+    // Desde Nuevo pedido se vuelve al listado; desde el listado se cierra la Activity.
+    fun volver() {
+        if (pantalla == Pantalla.NUEVO_PEDIDO) navegar(Pantalla.PEDIDOS) else alSalir()
+    }
+
+    // Carga inicial: solo la primera vez, no cada vez que se gira la pantalla.
+    LaunchedEffect(Unit) {
+        if (!cargaInicialHecha) {
+            cargar(pantalla)
+            cargaInicialHecha = true
+        }
+    }
+
+    BackHandler { volver() }
+
+    Scaffold(
+        topBar = {
+            BarraSuperior(
+                pantalla = pantalla,
+                alVolver = { volver() },
+                alNavegar = { destino -> navegar(destino) }
+            )
+        },
+        floatingActionButton = {
+            if (pantalla == Pantalla.PEDIDOS && !cargando) {
+                ExtendedFloatingActionButton(
+                    onClick = { navegar(Pantalla.NUEVO_PEDIDO) },
+                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                    text = { Text("Nuevo pedido") }
+                )
+            }
+        }
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            PANTALLAS_DE_PEDIDOS.forEach { opcion ->
+                AnimatedVisibility(
+                    visible = !cargando && pantalla == opcion,
+                    enter = fadeIn(animationSpec = tween(500)),
+                    exit = fadeOut(animationSpec = tween(300))
+                ) {
+                    if (opcion == Pantalla.PEDIDOS) {
+                        PantallaPedidos(
+                            pedidos = estadoConsulta.pedidos,
+                            estadisticas = estadoConsulta.estadisticas,
+                            mensaje = estadoConsulta.mensaje,
+                            alAvanzarEstado = consultaViewModel::avanzarEstado,
+                            alCancelar = consultaViewModel::cancelarPedido
+                        )
+                    } else {
+                        PantallaNuevoPedido(
+                            clientes = estadoRegistro.clientes,
+                            catalogo = estadoRegistro.catalogo,
+                            mensaje = estadoRegistro.mensaje,
+                            calcularTotalesPedido = registroViewModel::calcularTotalesPedido,
+                            alCrearPedido = { cliente, cantidades, notas ->
+                                registroViewModel.crearPedido(cliente, cantidades, notas) { mensaje ->
+                                    navegar(Pantalla.PEDIDOS, mensaje)
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+
+            AnimatedVisibility(
+                visible = cargando,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier.align(Alignment.Center)
+            ) {
+                IndicadorCarga(pantalla.mensajeCarga)   // definido en MainActivity.kt
+            }
+        }
+    }
+}

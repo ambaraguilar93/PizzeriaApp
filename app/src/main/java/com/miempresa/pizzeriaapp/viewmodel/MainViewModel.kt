@@ -47,6 +47,11 @@ class MainViewModel(
     fun destinoAlVolver(): Pantalla =
         if (estadoActual.pantalla == Pantalla.REGISTRO_CLIENTE) Pantalla.CLIENTES else Pantalla.INICIO
 
+    // Al volver de otra Activity, Inicio se actualiza (por ejemplo, con un pedido nuevo).
+    fun actualizarResumenSiEstaEnInicio() {
+        if (estadoActual.pantalla == Pantalla.INICIO) cargarResumen()
+    }
+
     // El indicador se ve exactamente mientras los repositorios responden.
     private fun cargarResumen() {
         _estado.value = estadoActual.copy(cargando = true, mensaje = null)

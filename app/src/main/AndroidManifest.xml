@@ -11,6 +11,8 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.PizzeriaApp">
+
+        <!-- Activity principal: Inicio, Clientes y Productos. Es la que abre el ícono de la app. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -23,6 +25,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Gestión de pedidos. exported="false": solo se abre desde esta app. -->
+        <activity
+            android:name=".PedidosActivity"
+            android:exported="false"
+            android:theme="@style/Theme.PizzeriaApp"
+            android:windowSoftInputMode="adjustResize" />
+
     </application>
 
 </manifest>

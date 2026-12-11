@@ -93,21 +93,36 @@ class ConsultaViewModel(
     }
 
     // Avanza el pedido al siguiente estado.
-    fun avanzarEstado(pedido: Pedido) {
-        if (estadoActual.procesando) return       // evita avanzar dos veces con un doble toque
+    fun avanzarEstado(pedido: Pedido) =
+        actualizarPedido(pedido, pedidoRepositorio::avanzarEstado) { actualizado ->
+            "Pedido N° ${actualizado.id} pasó a '${actualizado.estado.etiqueta}'."
+        }
+
+    // Cancela un pedido que todavía no sale a reparto.
+    fun cancelarPedido(pedido: Pedido) =
+        actualizarPedido(pedido, pedidoRepositorio::cancelarPedido) { cancelado ->
+            "Pedido N° ${cancelado.id} cancelado."
+        }
+
+    // Lógica común: evita el doble toque, llama al repositorio y reemplaza solo el pedido que cambió.
+    private fun actualizarPedido(
+        pedido: Pedido,
+        operacion: suspend (Pedido) -> Resultado<Pedido>,
+        mensajeExito: (Pedido) -> String
+    ) {
+        if (estadoActual.procesando) return
         _estado.value = estadoActual.copy(procesando = true)
 
         viewModelScope.launch {
-            when (val resultado = pedidoRepositorio.avanzarEstado(pedido)) {
+            when (val resultado = operacion(pedido)) {
                 is Resultado.Exito -> {
                     val actualizado = resultado.valor
-                    // Se reemplaza solo el pedido que cambió y se recalculan las estadísticas.
                     val pedidos = estadoActual.pedidos.map { if (it.id == actualizado.id) actualizado else it }
                     _estado.value = estadoActual.copy(
                         procesando = false,
                         pedidos = pedidos,
                         estadisticas = calcularEstadisticas(pedidos),
-                        mensaje = "Pedido N° ${actualizado.id} pasó a '${actualizado.estado.etiqueta}'."
+                        mensaje = mensajeExito(actualizado)
                     )
                 }
                 is Resultado.Error -> _estado.value = estadoActual.copy(

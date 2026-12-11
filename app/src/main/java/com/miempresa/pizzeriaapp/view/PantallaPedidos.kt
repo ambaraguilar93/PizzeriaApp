@@ -28,11 +28,12 @@ fun PantallaPedidos(
     estadisticas: EstadisticasVentas?,
     mensaje: String?,
     alAvanzarEstado: (Pedido) -> Unit,
+    alCancelar: (Pedido) -> Unit,                          // NUEVO
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Las estadísticas llegan calculadas desde ConsultaViewModel.
@@ -48,7 +49,8 @@ fun PantallaPedidos(
             TarjetaPedido(
                 pedido = pedido,
                 estado = pedido.estado,
-                alAvanzarEstado = { alAvanzarEstado(pedido) }
+                alAvanzarEstado = { alAvanzarEstado(pedido) },
+                alCancelar = { alCancelar(pedido) }                // NUEVO
             )
         }
     }
@@ -59,7 +61,8 @@ fun PantallaPedidos(
 fun TarjetaPedido(
     pedido: Pedido,
     estado: EstadoPedido = pedido.estado,
-    alAvanzarEstado: (() -> Unit)? = null
+    alAvanzarEstado: (() -> Unit)? = null,
+    alCancelar: (() -> Unit)? = null
 ) {
     OutlinedCard(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -72,15 +75,26 @@ fun TarjetaPedido(
             Text(pedido.resumenProductos(), style = MaterialTheme.typography.bodySmall)
             pedido.notas?.let { Text("Notas: $it", style = MaterialTheme.typography.bodySmall) }
             Text("Estado: ${estado.etiqueta}")
+            pedido.repartidor?.let { Text("Repartidor: ${it.nombre} (${it.vehiculo})") }
             Text("Total: ${formatearPrecio(pedido.calcularTotal())}")
 
-            // El botón solo aparece si el pedido tiene un estado siguiente.
-            // Un pedido entregado queda en "Entregado" de forma permanente.
+            // Cada botón aparece solo si la acción es posible en el estado actual.
             val siguiente = estado.siguiente
-            if (alAvanzarEstado != null && siguiente != null) {
+            val mostrarCancelar = alCancelar != null && estado.sePuedeCancelar
+            val mostrarAvanzar = alAvanzarEstado != null && siguiente != null
+
+            if (mostrarCancelar || mostrarAvanzar) {
                 Spacer(Modifier.height(6.dp))
-                FilledTonalButton(onClick = alAvanzarEstado, modifier = Modifier.align(Alignment.End)) {
-                    Text("Pasar a ${siguiente.etiqueta}")
+                Row(
+                    modifier = Modifier.align(Alignment.End),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (alCancelar != null && estado.sePuedeCancelar) {
+                        OutlinedButton(onClick = alCancelar) { Text("Cancelar") }
+                    }
+                    if (alAvanzarEstado != null && siguiente != null) {
+                        FilledTonalButton(onClick = alAvanzarEstado) { Text("Pasar a ${siguiente.etiqueta}") }
+                    }
                 }
             }
         }
@@ -186,7 +200,8 @@ fun PantallaPedidosPreview() {
             pedidos = pedidos,
             estadisticas = calcularEstadisticas(pedidos),
             mensaje = null,
-            alAvanzarEstado = {}
+            alAvanzarEstado = {},
+            alCancelar = {}
         )
     }
 }
