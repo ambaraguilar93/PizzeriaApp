@@ -6,6 +6,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.ShoppingCart
@@ -22,7 +23,8 @@ private val OPCIONES_MENU = listOf(
     OpcionMenu(Pantalla.CLIENTES, "Clientes", Icons.Default.Person),
     OpcionMenu(Pantalla.NUEVO_PEDIDO, "Nuevo pedido", Icons.Default.AddCircle),
     OpcionMenu(Pantalla.PEDIDOS, "Pedidos", Icons.AutoMirrored.Filled.List),
-    OpcionMenu(Pantalla.PRODUCTOS, "Productos", Icons.Default.ShoppingCart)
+    OpcionMenu(Pantalla.PRODUCTOS, "Productos", Icons.Default.ShoppingCart),
+    OpcionMenu(Pantalla.REPARTIDORES, "Repartidores", Icons.Default.LocationOn),
 )
 
 // Barra superior común a todas las pantallas con título, flecha para volver y menú.

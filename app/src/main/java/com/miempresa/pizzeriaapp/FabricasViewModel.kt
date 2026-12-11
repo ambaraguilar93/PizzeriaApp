@@ -5,6 +5,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.miempresa.pizzeriaapp.viewmodel.ConsultaViewModel
 import com.miempresa.pizzeriaapp.viewmodel.MainViewModel
 import com.miempresa.pizzeriaapp.viewmodel.RegistroViewModel
+import com.miempresa.pizzeriaapp.viewmodel.RepartidoresViewModel
 
 // Fábricas que le indican a Android cómo crear cada ViewModel con sus repositorios.
 val mainViewModelFactory = viewModelFactory {
@@ -30,5 +31,11 @@ val consultaViewModelFactory = viewModelFactory {
             Dependencias.pedidoRepositorio,
             Dependencias.productoRepositorio
         )
+    }
+}
+
+val repartidoresViewModelFactory = viewModelFactory {
+    initializer {
+        RepartidoresViewModel(Dependencias.repartidorRepositorio, Dependencias.pedidoRepositorio)
     }
 }

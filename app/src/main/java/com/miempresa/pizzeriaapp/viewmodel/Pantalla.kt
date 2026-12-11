@@ -8,5 +8,7 @@ enum class Pantalla(val titulo: String, val mensajeCarga: String) {
     REGISTRO_CLIENTE("Registrar cliente", "Preparando formulario…"),
     NUEVO_PEDIDO("Nuevo pedido", "Cargando catálogo…"),
     PEDIDOS("Pedidos", "Generando resumen de pedidos…"),
-    PRODUCTOS("Productos", "Cargando productos…")
+    PRODUCTOS("Productos", "Cargando productos…"),
+
+    REPARTIDORES("Repartidores", "Cargando repartidores…")
 }

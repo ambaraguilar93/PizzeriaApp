@@ -100,9 +100,9 @@ fun AppPizzeria(
     fun navegar(destino: Pantalla, mensaje: String? = null) {
         if (cargando) return
 
-        // Pedidos y Nuevo pedido viven en otra Activity: se abren con un intent explícito.
-        if (destino in PANTALLAS_DE_PEDIDOS) {
-            context.startActivity(intentPedidos(context, destino))
+        // Las pantallas de otras Activities se abren con un intent explícito.
+        if (destino !in PANTALLAS_PRINCIPALES) {
+            context.startActivity(intentPara(context, destino))
             return
         }
         if (destino == estadoMain.pantalla) return
@@ -146,7 +146,7 @@ fun AppPizzeria(
                 .padding(innerPadding)
         ) {
             // (AnimatedVisibility) solo es visible la actual, y solo cuando no está cargando.
-            Pantalla.entries.filter { it !in PANTALLAS_DE_PEDIDOS }.forEach { pantalla ->
+            Pantalla.entries.filter { it in PANTALLAS_PRINCIPALES }.forEach { pantalla ->
                 AnimatedVisibility(
                     visible = !cargando && estadoMain.pantalla == pantalla,
                     enter = fadeIn(animationSpec = tween(DURACION_FADE_IN)),
@@ -180,7 +180,7 @@ fun AppPizzeria(
                             catalogo = estadoConsulta.catalogo,
                             mensaje = estadoConsulta.mensaje
                         )
-                        else -> Unit    // Pedidos y Nuevo pedido se muestran en PedidosActivity
+                        else -> Unit
                     }
                 }
             }

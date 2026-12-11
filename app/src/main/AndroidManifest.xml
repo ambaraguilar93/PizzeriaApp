@@ -33,6 +33,12 @@
             android:theme="@style/Theme.PizzeriaApp"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- Seguimiento de repartidores. -->
+        <activity
+            android:name=".RepartidoresActivity"
+            android:exported="false"
+            android:theme="@style/Theme.PizzeriaApp" />
+
     </application>
 
 </manifest>

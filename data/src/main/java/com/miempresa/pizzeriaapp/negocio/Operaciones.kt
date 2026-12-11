@@ -85,3 +85,23 @@ fun elegirRepartidor(repartidores: List<Repartidor>, pedidos: List<Pedido>): Rep
         pedidos.count { it.repartidor == repartidor && it.estado == EstadoPedido.EN_CAMINO }
     }
 }
+
+// Seguimiento de un repartidor, pedidos que lleva ahora y cuántos ha entregado.
+data class ResumenReparto(
+    val repartidor: Repartidor,
+    val enCamino: List<Pedido>,
+    val entregados: Int
+) {
+    val disponible: Boolean get() = enCamino.isEmpty()
+}
+
+// Arma el seguimiento de cada repartidor a partir de los pedidos.
+fun resumirRepartos(repartidores: List<Repartidor>, pedidos: List<Pedido>): List<ResumenReparto> =
+    repartidores.map { repartidor ->
+        val suyos = pedidos.filter { it.repartidor == repartidor }
+        ResumenReparto(
+            repartidor = repartidor,
+            enCamino = suyos.filter { it.estado == EstadoPedido.EN_CAMINO },
+            entregados = suyos.count { it.estado == EstadoPedido.ENTREGADO }
+        )
+    }

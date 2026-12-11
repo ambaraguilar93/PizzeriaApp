@@ -53,8 +53,8 @@ class PedidosActivity : ComponentActivity() {
                 AppPedidos(
                     pantallaInicial = pantallaInicial,
                     alSalir = { finish() },
-                    alIrAPrincipal = { destino ->
-                        startActivity(intentPrincipal(this, destino))
+                    alIrA = { destino ->
+                        startActivity(intentPara(this, destino))
                         finish()
                     }
                 )
@@ -67,7 +67,7 @@ class PedidosActivity : ComponentActivity() {
 fun AppPedidos(
     pantallaInicial: Pantalla,
     alSalir: () -> Unit,
-    alIrAPrincipal: (Pantalla) -> Unit,
+    alIrA: (Pantalla) -> Unit,
     registroViewModel: RegistroViewModel = viewModel(factory = registroViewModelFactory),
     consultaViewModel: ConsultaViewModel = viewModel(factory = consultaViewModelFactory)
 ) {
@@ -86,9 +86,9 @@ fun AppPedidos(
 
     fun navegar(destino: Pantalla, mensaje: String? = null) {
         if (cargando) return
-        // Inicio, Clientes y Productos viven en MainActivity.
+        // Las demás pantallas viven en otras Activities.
         if (destino !in PANTALLAS_DE_PEDIDOS) {
-            alIrAPrincipal(destino)
+            alIrA(destino)
             return
         }
         if (destino == pantalla && mensaje == null) return
