@@ -41,6 +41,12 @@ import com.miempresa.pizzeriaapp.componentes.ServicioEntrega
 import com.miempresa.pizzeriaapp.modelo.Pedido
 import android.widget.Toast
 import com.miempresa.pizzeriaapp.componentes.escucharWifi
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.unit.dp
+import com.miempresa.pizzeriaapp.componentes.ExportadorPedidos
 
 // Activity de gestión de pedidos: listado (con avanzar y cancelar) y formulario de nuevo pedido.
 class PedidosActivity : ComponentActivity() {
@@ -61,7 +67,8 @@ class PedidosActivity : ComponentActivity() {
                         startActivity(intentPara(this, destino))
                         finish()
                     },
-                    alSalirAReparto = { pedido -> ServicioEntrega.iniciar(this, pedido) }
+                    alSalirAReparto = { pedido -> ServicioEntrega.iniciar(this, pedido) },
+                    alExportar = { pedidos -> ExportadorPedidos.compartir(this, pedidos) }
                 )
             }
         }
@@ -80,6 +87,7 @@ fun AppPedidos(
     alSalir: () -> Unit,
     alIrA: (Pantalla) -> Unit,
     alSalirAReparto: (Pedido) -> Unit = {},
+    alExportar: (List<Pedido>) -> Unit = {},
     registroViewModel: RegistroViewModel = viewModel(factory = registroViewModelFactory),
     consultaViewModel: ConsultaViewModel = viewModel(factory = consultaViewModelFactory)
 ) {
@@ -133,11 +141,25 @@ fun AppPedidos(
         },
         floatingActionButton = {
             if (pantalla == Pantalla.PEDIDOS && !cargando) {
-                ExtendedFloatingActionButton(
-                    onClick = { navegar(Pantalla.NUEVO_PEDIDO) },
-                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                    text = { Text("Nuevo pedido") }
-                )
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // Solo se puede exportar si hay pedidos.
+                    if (estadoConsulta.pedidos.isNotEmpty()) {
+                        ExtendedFloatingActionButton(
+                            onClick = { alExportar(estadoConsulta.pedidos) },
+                            icon = { Icon(Icons.Default.Share, contentDescription = null) },
+                            text = { Text("Exportar CSV") },
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer
+                        )
+                    }
+                    ExtendedFloatingActionButton(
+                        onClick = { navegar(Pantalla.NUEVO_PEDIDO) },
+                        icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                        text = { Text("Nuevo pedido") }
+                    )
+                }
             }
         }
     ) { innerPadding ->
