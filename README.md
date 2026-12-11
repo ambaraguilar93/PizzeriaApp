@@ -1,231 +1,336 @@
-# PizzeriaApp — Semana 7: Utilizando patrones en aplicaciones móviles
+# PizzeriaApp — Semana 8: Aplicando Android UI y conceptos adicionales
 
-Aplicación Android en Kotlin para gestionar clientes, productos y pedidos de una pizzería.
-Esta semana la aplicación se reestructuró con el patrón arquitectónico **MVVM (Model-View-ViewModel)**,
-aplicando los principios **SOLID** y **KISS**: repositorios con interfaces, un ViewModel por área de la app,
-vistas sin lógica de negocio y pruebas automatizadas de integración entre las capas.
+Aplicación Android en Kotlin para gestionar clientes, productos, pedidos y repartos de una pizzería.
+Esta semana la aplicación incorpora **varias Activities conectadas con intents explícitos**, los tres
+**componentes de Android** (Service, Broadcast Receiver y Content Provider), **intents implícitos con intent filter**,
+**validación en tiempo real** en los formularios y **pruebas de UI con Jetpack Compose**, manteniendo la arquitectura
+MVVM de la semana 7.
 
-## Arquitectura MVVM
+## Resumen de la semana 8
+
+| Requerimiento | Implementación | Dónde está |
+|---|---|---|
+| Activities e intents explícitos | `MainActivity` (Inicio, Clientes, Productos), `PedidosActivity` (listado y nuevo pedido) y `RepartidoresActivity` (seguimiento de repartos). Se abren con intents explícitos que llevan la pantalla destino como extra. | `MainActivity.kt`, `PedidosActivity.kt`, `RepartidoresActivity.kt`, `Navegacion.kt` |
+| Service | `ServicioEntrega`: servicio en primer plano que simula el viaje del repartidor y notifica "va en camino" y "llegó a destino", aunque la app esté minimizada. | `componentes/ServicioEntrega.kt`, `componentes/Notificaciones.kt` |
+| Broadcast Receiver | `ReceptorWifi`: escucha los cambios de conexión con un `IntentFilter`, avisa al conectarse o desconectarse del Wi-Fi y, al reconectar, actualiza el resumen de Inicio. | `componentes/ReceptorWifi.kt` |
+| Content Provider | `FileProvider` que exporta la lista de pedidos a CSV y la comparte con permiso temporal de solo lectura. | `componentes/ExportadorPedidos.kt`, `res/xml/rutas_exportacion.xml` |
+| Intent implícito | Botón **Compartir** en cada pedido (`ACTION_SEND` + `text/plain`) y botón **Exportar CSV** (`ACTION_SEND` + `text/csv`). | `Navegacion.kt`, `componentes/ExportadorPedidos.kt` |
+| Intent filter | El enlace `pizzeriaapp://pedido/N` abre `PedidosActivity` directamente en el pedido N y lo destaca. | `AndroidManifest.xml`, `Navegacion.kt` |
+| Interfaz | Pantalla principal con logo, resumen y accesos; validación en tiempo real; cancelación de pedidos; repartidores; diseño responsivo (dos columnas en horizontal y formularios con ancho máximo). | `view/` |
+| Pruebas | 37 pruebas unitarias y 8 instrumentadas (UI con Compose e integración del Content Provider), además de pruebas manuales. | `app/src/test`, `app/src/androidTest` |
+
+## Arquitectura
 
 ```mermaid
 %%{init: {"flowchart": {"wrappingWidth": 520}}}%%
 flowchart TB
-    V["<b>VIEW</b> · :app/view<br/>MainActivity · PantallaResumen · PantallaClientes<br/>PantallaRegistroCliente · PantallaNuevoPedido<br/>PantallaPedidos · PantallaProductos · MenuPrincipal<br/><i>solo presentación: muestran el estado y avisan acciones</i>"]
-    VM["<b>VIEWMODEL</b> · :app/viewmodel<br/>MainViewModel · RegistroViewModel · ConsultaViewModel<br/><i>estado con LiveData, sin lógica de negocio</i>"]
-    I["<b>MODEL</b> · :data/repositorio — interfaces<br/>ClienteRepositorio · PedidoRepositorio · ProductoRepositorio"]
-    L["<b>MODEL</b> · :data/repositorio — implementaciones<br/>ClienteRepositorioLocal · PedidoRepositorioLocal<br/>ProductoRepositorioLocal<br/><i>validaciones y datos en memoria</i>"]
-    M["<b>MODEL</b> · :data/modelo · :data/negocio · :utils<br/>Cliente · Pedido · Producto · Operaciones<br/>Validaciones · Formato · Resultado"]
-    D[["<b>Dependencias</b><br/>crea los repositorios<br/>una sola vez"]]
+    A["<b>ACTIVITIES</b> · :app<br/>MainActivity · PedidosActivity · RepartidoresActivity<br/><i>intents explícitos entre ellas · intent filter pizzeriaapp://pedido/N</i>"]
+    V["<b>VIEW</b> · :app/view<br/>PantallaResumen · PantallaClientes · PantallaRegistroCliente<br/>PantallaNuevoPedido · PantallaPedidos · PantallaProductos<br/>PantallaRepartidores · MenuPrincipal"]
+    VM["<b>VIEWMODEL</b> · :app/viewmodel<br/>MainViewModel · RegistroViewModel · ConsultaViewModel<br/>RepartidoresViewModel"]
+    C["<b>COMPONENTES</b> · :app/componentes<br/>ServicioEntrega (Service) · ReceptorWifi (Broadcast Receiver)<br/>ExportadorPedidos + FileProvider (Content Provider) · Notificaciones"]
+    R["<b>MODEL</b> · :data/repositorio<br/>Interfaces + implementaciones Local<br/>Cliente · Pedido · Producto · Repartidor"]
+    M["<b>MODEL</b> · :data/modelo · :data/negocio · :utils<br/>Entidades · Operaciones · ExportacionCsv · TextoPedido<br/>Validaciones · Formato · Resultado"]
 
-    V <-->|"acciones del usuario ↓ · estado LiveData ↑"| VM
-    VM -->|"suspend fun → Resultado"| I
-    I -.->|"implementadas por"| L
-    L -->|"usa"| M
-    D -.->|"inyecta por constructor"| VM
+    A -->|"setContent"| V
+    V <-->|"acciones ↓ · estado LiveData ↑"| VM
+    A -->|"inicia / registra"| C
+    VM -->|"suspend fun → Resultado"| R
+    R -->|"usa"| M
+    C -->|"usa"| M
 
+    classDef act fill:#FCE8E6,stroke:#D9776B,color:#1b1b1b
     classDef vista fill:#E8F1FB,stroke:#6E9FD8,color:#1b1b1b
     classDef vmodel fill:#EAF6EC,stroke:#6DB37A,color:#1b1b1b
+    classDef comp fill:#F3E8FB,stroke:#9C6FC2,color:#1b1b1b
     classDef modelo fill:#FDF3E3,stroke:#D9A441,color:#1b1b1b
-    classDef deps fill:#F3E8FB,stroke:#9C6FC2,color:#1b1b1b
+    class A act
     class V vista
     class VM vmodel
-    class I,L,M modelo
-    class D deps
+    class C comp
+    class R,M modelo
 ```
 
-| Capa | Dónde está | Qué contiene | Responsabilidad |
-|---|---|---|---|
-| **View** | `:app` → `view/` | `PantallaResumen`, `PantallaClientes`, `PantallaRegistroCliente`, `PantallaNuevoPedido`, `PantallaPedidos`, `PantallaProductos`, `MenuPrincipal` | Mostrar el estado y avisar las acciones del usuario. No calculan ni validan. |
-| **ViewModel** | `:app` → `viewmodel/` | `MainViewModel`, `RegistroViewModel`, `ConsultaViewModel`, `Pantalla` | Lógica de presentación: estado de cada pantalla (`LiveData`), indicador de carga y mensajes. |
-| **Model** | `:data` → `modelo/`, `negocio/`, `repositorio/` y `:utils` | Entidades, reglas de negocio, repositorios (interfaces e implementaciones) y validaciones | Lógica de negocio y acceso a los datos, sin depender de Android ni de la interfaz. |
+- **Las Activities** solo conectan: crean la interfaz, inician los componentes y abren otras Activities.
+- **Los ViewModels no conocen Android**: no reciben un `Context`. Por ejemplo, `ConsultaViewModel.avanzarEstado()` solo *avisa* que un pedido salió a reparto, y es `PedidosActivity` la que inicia el Service.
+- **La lógica pura está en `:data` y `:utils`** (CSV, texto para compartir, validaciones), por eso se prueba sin emulador.
 
-`MainActivity` conecta las capas: crea los ViewModels con sus fábricas, observa su estado con `observeAsState`
-y entrega a cada pantalla sus datos y acciones. `Dependencias` crea los repositorios una sola vez para que los
-tres ViewModels compartan la misma información.
+## Activities e intents explícitos
 
-### ViewModels y pantallas
-
-| ViewModel | Estado | Pantallas | Repositorios que usa |
-|---|---|---|---|
-| `MainViewModel` | `EstadoMain`: pantalla actual, carga, totales, último cliente y últimos pedidos | Inicio, barra superior y menú | `ClienteRepositorio`, `PedidoRepositorio` |
-| `RegistroViewModel` | `EstadoRegistro`: carga, guardado, clientes, catálogo y mensaje de error | Registrar cliente, Nuevo pedido | `ClienteRepositorio`, `PedidoRepositorio`, `ProductoRepositorio` |
-| `ConsultaViewModel` | `EstadoConsulta`: carga, clientes, pedidos, estadísticas, catálogo y mensaje | Clientes, Pedidos, Productos | `ClienteRepositorio`, `PedidoRepositorio`, `ProductoRepositorio` |
-
-### Flujo: registrar un cliente
-
-1. `PantallaRegistroCliente` envía los datos del formulario con `alGuardar(...)`.
-2. `RegistroViewModel.registrarCliente()` marca `guardando = true` y llama al repositorio.
-3. `ClienteRepositorioLocal` valida nombre, dirección, teléfono, correo y correo único, y devuelve `Resultado.Exito` o `Resultado.Error`.
-4. Si hay error, `RegistroViewModel` lo deja en `estado.mensaje` y el formulario lo muestra en rojo.
-5. Si sale bien, avisa a `MainActivity`, que navega a Clientes: `MainViewModel` cambia el título y `ConsultaViewModel` carga la lista actualizada con el mensaje "Cliente … registrado.".
-6. Como el repositorio es compartido, el cliente nuevo también aparece en el resumen de Inicio y en el selector de Nuevo pedido.
-
-## Principios de diseño aplicados
-
-| Principio | Cómo se aplica |
-|---|---|
-| **S** — Responsabilidad única | Cada clase tiene una tarea: `ClienteRepositorioLocal` guarda y valida clientes, `PedidoRepositorioLocal` pedidos y `ProductoRepositorioLocal` el catálogo. `DatosDeEjemplo` solo prepara los datos iniciales. Cada ViewModel atiende un área de la app y las pantallas solo dibujan. |
-| **O** — Abierto/cerrado | Para usar una base de datos o una API se crea otra implementación de la interfaz (por ejemplo, `ClienteRepositorioRoom`) y se cambia una línea en `Dependencias`, sin modificar ViewModels ni pantallas. |
-| **L** — Sustitución de Liskov | Los ViewModels funcionan igual con los repositorios `Local` y con los repositorios falsos de las pruebas, porque ambos cumplen el mismo contrato. |
-| **I** — Segregación de interfaces | Tres interfaces pequeñas en vez de un repositorio general: `MainViewModel` solo depende de clientes y pedidos. |
-| **D** — Inversión de dependencias | Los ViewModels reciben las interfaces por constructor (`viewModelFactory` + `initializer`), no crean sus repositorios. |
-| **KISS** | Las vistas reciben datos listos (estadísticas, totales) y solo los muestran. La navegación usa un `enum` y `AnimatedVisibility`, sin librerías adicionales. Las validaciones devuelven `Resultado` en vez de trucos como contar clientes antes y después de registrar. |
-| **DRY** | `expandirCantidades()` está una sola vez en `Operaciones.kt` y la usan el repositorio de pedidos y el cálculo de totales en vivo. |
-
-## Mejoras según la retroalimentación de la semana 6
-
-| Observación | Causa | Solución |
+| Activity | Pantallas | Cómo se abre |
 |---|---|---|
-| Durante la carga, la barra superior mostraba el título de la pantalla anterior aunque el mensaje ya anunciaba el destino. | `navegarA()` cambiaba la pantalla recién después del `delay` de la carga. | `MainViewModel.navegarA()` cambia la pantalla de inmediato; el título, la flecha de volver, el menú y el mensaje del indicador muestran el mismo destino desde el primer momento. Prueba automatizada: `MainViewModelTest.navegarA_cambiaElTituloAntesDeQueTermineLaCarga`. |
-| El indicador de progreso tenía una duración fija. | El tiempo de carga estaba en el ViewModel (`delay(TIEMPO_CARGA)`), separado de los datos. | Los repositorios son `suspend` y su latencia simulada está en las implementaciones `Local` (Productos 400 ms, Clientes 600 ms, Pedidos 900 ms). El indicador se ve exactamente mientras el repositorio responde. Al conectar una base de datos o API solo cambia la implementación. Prueba automatizada: `ConsultaViewModelTest.cargarPedidos_elIndicadorDuraLoQueTardaElRepositorio`. |
+| `MainActivity` | Inicio, Clientes, Registrar cliente, Productos | Ícono de la app (`MAIN` / `LAUNCHER`). Al volver desde otra Activity usa `FLAG_ACTIVITY_CLEAR_TOP` + `SINGLE_TOP`, recibe la pantalla en `onNewIntent` y no se crea una copia. |
+| `PedidosActivity` | Pedidos, Nuevo pedido | Intent explícito con el extra `EXTRA_PANTALLA` (desde Inicio o el menú), o enlace externo `pizzeriaapp://pedido/N`. |
+| `RepartidoresActivity` | Repartidores | Intent explícito desde Inicio o el menú. |
+
+Todos los intents explícitos se construyen en un solo lugar, `intentPara(context, pantalla)` en `Navegacion.kt`. El menú
+desplegable funciona igual desde cualquier Activity: si la pantalla elegida vive en otra Activity, la abre con su intent.
+
+**Repartidores (versión mínima):** 2 repartidores fijos (Matías Soto, en moto, y Valentina Díaz, en bicicleta). Cuando un
+pedido pasa de "Listo" a "En camino", se le asigna el repartidor con menos pedidos en camino (`elegirRepartidor` en
+`Operaciones.kt`). Un pedido no puede salir a reparto sin repartidor, y solo se puede **cancelar** antes de salir
+(En preparación o Listo).
+
+## Componentes de Android
+
+### Service: `ServicioEntrega`
+
+1. Al pasar un pedido a "En camino", `ConsultaViewModel` avisa con `alSalirAReparto` y `PedidosActivity` llama a
+   `ServicioEntrega.iniciar(...)` con el id, el cliente y el repartidor como extras.
+2. El servicio pasa a **primer plano** (`ServiceCompat.startForeground`, tipo `dataSync`) con la notificación fija
+   "Repartos en curso" y publica **"Pedido N° X va en camino"**.
+3. Una corrutina espera 15 segundos (el viaje simulado) y reemplaza el aviso por **"Pedido N° X llegó a destino"**.
+4. Cuando no quedan repartos en curso, se detiene solo (`stopForeground` + `stopSelf`). Si hay varios pedidos en camino, los atiende al mismo tiempo.
+
+El servicio **no cambia el pedido a "Entregado"**: lo confirma el usuario en la app. Así la lista en pantalla siempre
+coincide con los datos. Al tocar la notificación se abre el listado de pedidos (`PendingIntent` inmutable).
+
+Como el `minSdk` es 23, las notificaciones usan `NotificationCompat` y el canal se crea solo en Android 8 o superior.
+El permiso `POST_NOTIFICATIONS` (Android 13 o superior) se pide **dentro de la app** al abrirla por primera vez. Si se rechaza, la app funciona igual, pero sin avisos.
+
+### Broadcast Receiver: `ReceptorWifi`
+
+- Se registra **en el código** con `ContextCompat.registerReceiver(..., RECEIVER_NOT_EXPORTED)`, porque desde Android 7
+  los cambios de conexión ya no llegan a receptores declarados en el Manifest.
+- Respeta el ciclo de vida: un `DefaultLifecycleObserver` lo registra en `onStart` y lo quita en `onStop`, sin fugas de memoria.
+  La función de extensión `escucharWifi { }` lo reutiliza en `MainActivity` y `PedidosActivity` (DRY).
+- El `IntentFilter` escucha `CONNECTIVITY_ACTION` y `WIFI_STATE_CHANGED_ACTION`. El receptor toma el estado inicial
+  al registrarse y avisa **solo cuando hay un cambio real**: *"Sin Wi-Fi: la app sigue funcionando con los datos locales"*
+  o *"Conectado a Wi-Fi: datos actualizados"*. En Inicio, la reconexión también recarga el resumen.
+
+### Content Provider: `FileProvider` (exportar pedidos a CSV)
+
+1. `pedidosACsv()` (módulo `:data`) arma el CSV: una fila por pedido, separador `;` (Excel en español usa la coma
+   para los decimales), y los campos con `;` o comillas van entre comillas.
+2. `ExportadorPedidos.generarArchivo()` lo escribe en `cache/exportaciones/pedidos.csv`, con BOM para que Excel
+   muestre bien las tildes, y obtiene una URI `content://com.miempresa.pizzeriaapp.archivos/...` en vez de la ruta real.
+3. `ExportadorPedidos.compartir()` lo envía con `ACTION_SEND` y el selector de apps.
+
+**Permisos del provider:**
+
+| Configuración | Efecto |
+|---|---|
+| `android:exported="false"` | Ninguna app puede leer el provider por su cuenta. |
+| `android:grantUriPermissions="true"` + `FLAG_GRANT_READ_URI_PERMISSION` | Solo la app elegida en el selector recibe permiso **temporal**, de **solo lectura** y **solo para ese archivo**. |
+| `rutas_exportacion.xml` → `cache-path` `exportaciones/` | Solo se pueden compartir archivos de esa carpeta. |
+
+Comprobación: leer la URI desde fuera de la app (`adb shell content read --uri ...`) devuelve
+`SecurityException: Permission Denial`.
+
+## Intents implícitos e intent filter
+
+| Intent | Dirección | Detalle |
+|---|---|---|
+| **Compartir pedido** | Sale de la app | `ACTION_SEND` + `text/plain` con `EXTRA_SUBJECT` y `EXTRA_TEXT`. No se indica la app de destino: Android muestra las que pueden recibir texto (Mensajes, Gmail, Drive, Quick Share…). El texto incluye el enlace `pizzeriaapp://pedido/N`. |
+| **Exportar CSV** | Sale de la app | `ACTION_SEND` + `text/csv` con `EXTRA_STREAM` (URI del Content Provider). |
+| **Enlace `pizzeriaapp://pedido/N`** | Entra a la app | Intent filter de `PedidosActivity` con `VIEW`, `DEFAULT`, `BROWSABLE` y `<data scheme="pizzeriaapp" host="pedido">`. La Activity pasa a `exported="true"` para recibirlo. |
+
+Al abrir el enlace, `idPedidoDelEnlace()` valida el esquema, el host y el número (`toIntOrNull()`). El listado baja
+hasta ese pedido y lo marca con un borde de color. Si el pedido no existe (por ejemplo, `pizzeriaapp://pedido/99`),
+muestra *"Error: no existe el pedido N° 99."* en vez de fallar. Un enlace mal formado se ignora.
+
+## Interfaz de usuario
+
+- **Pantalla principal:** logo vectorial (`logo_pizzeria.xml`), resumen (clientes, pedidos, último cliente), accesos que
+  abren las otras Activities y últimos pedidos. En horizontal se reorganiza en **dos columnas**.
+- **Validación en tiempo real:**
+    - *Registrar cliente:* cada campo se valida mientras se escribe. Muestra ⚠ y el mensaje en rojo si el dato no es válido, o ✓ si es correcto. Un campo vacío no se marca en rojo al abrir. El botón **Guardar** se activa solo cuando los 4 datos son válidos.
+    - *Nuevo pedido:* el botón **Crear pedido** se activa cuando hay un cliente y al menos un producto. El texto de ayuda indica qué falta. Las notas tienen un contador y un máximo de 100 caracteres.
+    - Las reglas son funciones puras en `:utils` (`validarNombre`, `validarTelefono`, …). El repositorio **sigue validando** como respaldo, y además revisa lo que la pantalla no puede saber, como un correo ya registrado.
+- **Gestión de pedidos:** avanzar estado, **cancelar** (solo antes de salir a reparto), compartir y exportar. Cada botón aparece solo si la acción es posible en el estado actual.
+- **Responsividad:** los formularios se centran con un ancho máximo de 600 dp en horizontal o en tablet. El estado se conserva al girar (`rememberSaveable` y ViewModels).
+
+## Configuración y permisos (`AndroidManifest.xml`)
+
+| Elemento | Para qué |
+|---|---|
+| `POST_NOTIFICATIONS` | Mostrar las notificaciones del Service (Android 13+, se pide en tiempo de ejecución). |
+| `FOREGROUND_SERVICE` + `FOREGROUND_SERVICE_DATA_SYNC` | Ejecutar `ServicioEntrega` en primer plano. Desde Android 14 es obligatorio declarar el tipo. |
+| `ACCESS_NETWORK_STATE` | Consultar el estado de la red desde `ReceptorWifi` (permiso normal, sin diálogo). |
+| `<service android:foregroundServiceType="dataSync" exported="false">` | Solo esta app puede iniciar el servicio. |
+| `<provider FileProvider exported="false" grantUriPermissions="true">` | Content Provider protegido con permisos temporales por URI. |
+| `PedidosActivity exported="true"` + `<intent-filter>` | Recibir el enlace `pizzeriaapp://pedido/N`. Las demás Activities secundarias quedan `exported="false"`. |
 
 ## Mejoras según la retroalimentación de la semana 7
 
-> Retroalimentación: *"revisar cómo responde la aplicación ante errores inesperados de acceso a datos cuando se conecte a fuentes externas"*.
+> Retroalimentación: revisar cómo responde la aplicación ante **errores inesperados de acceso a datos** y ampliar las pruebas a la **interfaz de usuario**.
 
-**Problema detectado:** las escrituras (registrar cliente, crear pedido, avanzar estado) ya devolvían `Resultado`, pero las
-**lecturas** (`obtenerClientes`, `obtenerPedidos`, `obtenerCatalogo`) devolvían la lista directamente y los ViewModels no
-manejaban fallos. Con datos en memoria nunca fallan, pero con una API o base de datos un error (por ejemplo, sin conexión)
-habría cerrado la aplicación o dejado el indicador de carga girando indefinidamente.
+**1. Errores en las lecturas de datos.** Las escrituras ya devolvían `Resultado`, pero las lecturas devolvían la lista
+directamente. Con una API o una base de datos, un fallo habría cerrado la app o dejado el indicador de carga girando.
 
-| Paso | Capa | Cambio |
-|---|---|---|
-| 1 | `:utils` — `Resultado.kt` | `ejecutarSeguro` ahora también convierte errores inesperados (`Exception`) en `Resultado.Error` con un mensaje amigable, sin mostrar detalles técnicos al usuario. Relanza `CancellationException` (va primero porque es subclase de `IllegalStateException`) para no interferir con la cancelación de corrutinas al salir de una pantalla. |
-| 2 | `:data` — interfaces | Las lecturas de `ClienteRepositorio`, `PedidoRepositorio` y `ProductoRepositorio` devuelven `Resultado<List<…>>`. El contrato declara que la lectura puede fallar y el compilador obliga a manejar ambos casos. |
-| 3 | `:data` — implementaciones `Local` | Las lecturas se envuelven en `ejecutarSeguro`, igual que las escrituras. Al reemplazarlas por una fuente externa, el manejo de errores ya está en su lugar. |
-| 4 | `:app` — ViewModels | Ante un `Resultado.Error`, cada carga apaga `cargando`, vacía la lista (para no mostrar datos desactualizados) y guarda el mensaje. Cuando una pantalla necesita dos lecturas (Inicio y Nuevo pedido), solo se considera éxito si ambas funcionan. `EstadoMain` incorpora el campo `mensaje`. |
-| 5 | `:app` — Vistas | `PantallaResumen` y `PantallaProductos` muestran el error con el composable `MensajeEstado`, igual que el resto de las pantallas. Se agregaron previews con el estado de error. |
+| Capa | Cambio |
+|---|---|
+| `:utils` — `Resultado.kt` | `ejecutarSeguro` convierte cualquier excepción inesperada en `Resultado.Error` con un mensaje amigable. Relanza `CancellationException` para no interferir con la cancelación de corrutinas. |
+| `:data` — interfaces e implementaciones | Las lecturas devuelven `Resultado<List<…>>` y se envuelven en `ejecutarSeguro`. |
+| `:app` — ViewModels y vistas | Ante un error se apaga la carga, la lista queda vacía y se muestra el mensaje con `MensajeEstado`. |
 
-Pruebas automatizadas: `ResultadoTest` (2), `MainViewModelTest.alIniciar_siFallaUnaLecturaMuestraElErrorYApagaLaCarga`,
-`ConsultaViewModelTest.cargarCatalogo_siFallaQuedaVacioYMuestraElError` y
-`RegistroViewModelTest.cargarFormularioPedido_siFallaElCatalogoMuestraElError`. Los repositorios falsos incorporan
-`errorAlLeer` para simular un fallo de lectura sin depender de una conexión real.
+**2. Pruebas de interfaz.** Se agregaron pruebas instrumentadas con **Compose UI Test** (`createComposeRule`) para el
+formulario de registro y la lista de pedidos, y una prueba de integración del Content Provider en el dispositivo.
 
 ## Estructura del proyecto
 
 ```
 :app   com.miempresa.pizzeriaapp
-        ├─ view/            Pantallas (Composables) y menú            → View
-        ├─ viewmodel/       MainViewModel, RegistroViewModel,
-        │                   ConsultaViewModel, Pantalla               → ViewModel
-        ├─ ui/theme/        Colores y tipografía
-        ├─ Dependencias.kt  Repositorios compartidos
-        └─ MainActivity.kt  Fábricas de ViewModels y contenedor de la app
-        test/…/viewmodel/   Pruebas de ViewModels e integración
-        test/…/util/        Pruebas de ejecutarSeguro (ResultadoTest)
+        ├─ MainActivity.kt            Inicio, Clientes, Productos (+ permiso de notificaciones y Wi-Fi)
+        ├─ PedidosActivity.kt         Pedidos y Nuevo pedido (+ intent filter, Service, exportar, compartir)
+        ├─ RepartidoresActivity.kt    Seguimiento de repartos
+        ├─ Navegacion.kt              Intents explícitos e implícitos, lectura del enlace
+        ├─ componentes/               ServicioEntrega, ReceptorWifi, ExportadorPedidos, Notificaciones
+        ├─ view/                      Pantallas (Composables) y menú           → View
+        ├─ viewmodel/                 Main, Registro, Consulta y Repartidores  → ViewModel
+        ├─ Dependencias.kt            Repositorios compartidos
+        └─ res/                       drawable (logo, ícono de notificación), xml (rutas_exportacion)
+        test/…                        Pruebas unitarias (modelo, negocio, util, viewmodel)
+        androidTest/…                 Pruebas de UI con Compose e integración
 :data  com.miempresa.pizzeriaapp
-        ├─ modelo/          Cliente, Pedido, Producto, Catalogo       → Model
-        ├─ negocio/         Operaciones (totales, IVA, descuento, estadísticas)
-        └─ repositorio/     Interfaces + implementaciones Local + DatosDeEjemplo
+        ├─ modelo/                    Cliente, Pedido, Producto, Repartidor, Catalogo
+        ├─ negocio/                   Operaciones, ExportacionCsv, TextoPedido
+        └─ repositorio/               Interfaces + implementaciones Local + DatosDeEjemplo
 :utils com.miempresa.pizzeriaapp.util
-                            Validaciones, Formato, Resultado
+                                      Validaciones, Formato, Resultado
 ```
 
-Dependencias entre módulos: `:app → :data, :utils` y `:data → :utils`. El módulo `:data` no depende de Android.
-
-## Dependencias principales
-
-- Jetpack Compose + Material 3 + Material Icons
-- ViewModel, LiveData y `viewModelFactory` (`lifecycle 2.11.0`)
-- Kotlin Coroutines (`1.10.2`), también en `:data` para los repositorios `suspend`
-- Pruebas: JUnit 4, `kotlinx-coroutines-test` y `androidx.arch.core:core-testing`
-
-Todas las versiones se gestionan en `gradle/libs.versions.toml`.
+Dependencias entre módulos: `:app → :data, :utils` y `:data → :utils`. Los módulos `:data` y `:utils` no dependen de Android.
+Los datos se mantienen **en memoria**: se reinician al cerrar la app.
 
 ## Pruebas automatizadas
 
-Se ejecutan sin emulador con `.\gradlew :app:testDebugUnitTest`. Usan tiempo virtual de corrutinas, así que la latencia
-de los repositorios no hace esperar. El reporte queda en `app/build/reports/tests/testDebugUnitTest/index.html`.
+### Unitarias (sin emulador)
 
-**Resultado: 17 pruebas, 0 fallas (100 %).**
+```powershell
+.\gradlew :app:testDebugUnitTest
+```
+Reporte: `app/build/reports/tests/testDebugUnitTest/index.html`. **Resultado: 37 pruebas, 0 fallas (100 %).**
 
 | Clase | Qué verifica | Pruebas |
 |---|---|---|
-| `MainViewModelTest` | El resumen se carga desde los repositorios al iniciar; el título cambia antes de que termine la carga; el botón atrás vuelve a la pantalla correcta; si falla una lectura se apaga la carga y se muestra el error sin datos a medias. | 4 |
-| `ConsultaViewModelTest` | El indicador dura lo que tarda el repositorio; el mensaje de registro llega a la lista; avanzar un pedido actualiza su estado y las estadísticas; si falla la carga del catálogo, la lista queda vacía y se muestra el error. | 4 |
-| `RegistroViewModelTest` | Un registro exitoso avisa para navegar; un error del repositorio se muestra y no navega; los totales en vivo aplican descuento e IVA del Modelo; si falla la carga del formulario de pedido se muestra el error. | 4 |
-| `IntegracionTest` | Con los tres ViewModels y los repositorios reales compartidos: un cliente registrado aparece en Clientes y en Inicio; un pedido creado actualiza la lista y las estadísticas; un registro inválido no modifica los datos. | 3 |
-| `ResultadoTest` | Un error inesperado (`IOException`) se convierte en `Resultado.Error` con un mensaje amigable; la cancelación de corrutinas (`CancellationException`) no se atrapa. | 2 |
+| `ValidacionesTest` *(nueva)* | Mensajes de la validación en tiempo real: vacío, formato inválido y datos válidos (tildes, teléfono con o sin formato). | 7 |
+| `PedidoTest` *(nueva)* | Cancelar en preparación; no cancelar en camino; Cancelado y Entregado son estados finales; no salir a reparto sin repartidor. | 5 |
+| `ExportacionTest` *(nueva)* | Cabecera y filas del CSV; campos con `;` entre comillas; texto para compartir con total y enlace. | 4 |
+| `ConsultaViewModelTest` | Lo anterior + salir a reparto avisa para iniciar el Service (y pasar a Listo no); cancelar pedido y error al cancelar uno en camino. | 8 |
+| `MainViewModelTest` | Carga del resumen, título durante la carga, botón atrás y error de lectura. | 4 |
+| `RegistroViewModelTest` | Registro exitoso o con error, totales en vivo y error al cargar el formulario. | 4 |
+| `IntegracionTest` | Los ViewModels con los repositorios reales compartidos. | 3 |
+| `ResultadoTest` | Errores inesperados y cancelación de corrutinas. | 2 |
 
-Las pruebas de ViewModel usan repositorios falsos (`RepositoriosFalsos.kt`) que implementan las mismas interfaces,
-lo que demuestra el desacoplamiento entre ViewModel y Modelo.
+### Instrumentadas (emulador)
+
+```powershell
+.\gradlew :app:connectedDebugAndroidTest
+```
+Reporte: `app/build/reports/androidTests/connected/debug/index.html`. **Resultado: 8 pruebas, 0 fallas (100 %).**
+
+| Clase | Tipo | Qué verifica | Pruebas |
+|---|---|---|---|
+| `PantallaRegistroClienteTest` | UI (Compose) | El botón Guardar empieza desactivado; un teléfono incompleto muestra el error mientras se escribe; con datos válidos el botón se activa y envía los datos. | 3 |
+| `PantallaPedidosTest` | UI (Compose) | Un pedido en preparación muestra Cancelar y Avanzar; uno entregado no; el botón Compartir entrega el pedido correcto. | 3 |
+| `ExportadorPedidosTest` | Integración | El CSV generado se lee a través de la URI `content://` del FileProvider con el `ContentResolver`. | 1 |
+| `ExampleInstrumentedTest` | Instrumentada | Contexto y paquete de la app. | 1 |
 
 ## Pruebas manuales
 
-Dispositivo: emulador **Medium Phone API 37.0** (Android 17), vertical. Los datos de la app están en memoria,
-por lo que todas las pruebas se hicieron en una misma sesión, en el orden de la tabla.
+Dispositivo: emulador **Medium Phone API 37.0** (Android 17). Para los comandos `adb`, si PowerShell no lo reconoce:
+`Set-Alias adb "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"`.
 
-| # | Prueba | Resultado esperado | Capas involucradas | Resultado | Evidencia |
-|---|---|---|---|---|---|
-| 1 | Abrir la app | Indicador "Cargando resumen…" y luego Inicio con 2 clientes y 2 pedidos | View → MainViewModel → repositorios | ✅ | `Inicio - Celular.png` |
-| 2 | Navegar con el menú a Pedidos | El título cambia a "Pedidos" al mismo tiempo que aparece "Generando resumen de pedidos…" | MainViewModel | ✅ | `Titulo durante la carga - Celular.gif` |
-| 3 | Navegar a Clientes y Productos | Cada pantalla muestra su título y su propio mensaje de carga mientras el repositorio responde | MainViewModel + ConsultaViewModel → repositorios | ✅ | `Navegacion - Celular.gif` |
-| 4 | Botón atrás desde Registrar cliente | Vuelve a Clientes, no a Inicio | MainViewModel | ✅ | `Volver atras - Celular.gif` |
-| 5 | Registrar un cliente con correo inválido (`ambar@`) | Mensaje de error en rojo y se mantiene el formulario | RegistroViewModel → ClienteRepositorioLocal | ✅ | `Error registro_CorreoInvalido - Celular.gif` |
-| 6 | Registrar un cliente con un correo ya usado (`camila@correo.cl`) | Mensaje "ya está registrado a nombre de Camila Rojas" | RegistroViewModel → ClienteRepositorioLocal | ✅ | `Error registro_CorreoDuplicado - Celular.gif` |
-| 7 | Registrar un cliente válido | Vuelve a Clientes con el mensaje y el cliente en la lista (3 clientes) | RegistroViewModel → ConsultaViewModel | ✅ | `Cliente registrado - Celular.gif` |
-| 8 | Crear un pedido sin cliente | Mensaje "Selecciona un cliente para el pedido." | RegistroViewModel → PedidoRepositorioLocal | ✅ | `Error crear pedido_SinUsuario - Celular.gif` |
-| 9 | Abrir Nuevo pedido después del registro | El cliente nuevo aparece en el selector | RegistroViewModel (repositorio compartido) | ✅ | `Nuevo pedido con descuento - Celular.gif` |
-| 10 | Elegir 4 pizzas | El total en vivo muestra el descuento del 10 % y el IVA | RegistroViewModel → Operaciones | ✅ | `Nuevo pedido con descuento - Celular.gif` |
-| 11 | Crear el pedido | Navega a Pedidos con "Pedido N° 3 creado…" y las estadísticas incluyen el nuevo pedido | RegistroViewModel → ConsultaViewModel | ✅ | `Nuevo pedido con descuento - Celular.gif` |
-| 12 | Avanzar un pedido hasta Entregado | Avanza paso a paso (En preparación → Listo → En camino → Entregado) con su mensaje, las estadísticas se actualizan y, al quedar entregado, el botón desaparece | ConsultaViewModel → PedidoRepositorioLocal | ✅ | `Avanzar estado - Celular.gif` |
-| 13 | Girar el celular en Pedidos y seguir navegando en horizontal | La lista y las estadísticas se mantienen sin volver a cargar; la navegación funciona en horizontal | ConsultaViewModel (sobrevive a la rotación) | ✅ | `Rotacion Formulario - Celular.gif` |
-| 14 | Girar el celular en Nuevo pedido a medio llenar | Se mantienen el cliente, las cantidades y el total | View (`rememberSaveable`) + RegistroViewModel | ✅ | `Rotacion Formulario 2 - Celular.gif` |
-| 15 | Volver a Inicio al final | El resumen muestra 3 clientes, 3 pedidos y Ambar Aguilar como último cliente | MainViewModel (repositorio compartido) | ✅ | `Inicio actualizado - Celular.png` |
+| # | Prueba | Resultado esperado | Resultado |
+|---|---|---|---|
+| 1 | Abrir la app (primera vez) | Diálogo de permiso de notificaciones; luego Inicio con logo, resumen y accesos | ✅ |
+| 2 | Girar el teléfono en Inicio | El contenido pasa a dos columnas y vuelve a una en vertical | ✅ |
+| 3 | Inicio → Pedidos / Repartidores | Se abren `PedidosActivity` y `RepartidoresActivity`; la flecha atrás vuelve a Inicio | ✅ |
+| 4 | Menú de Pedidos → Clientes | Vuelve a `MainActivity` directo en Clientes, sin duplicarla | ✅ |
+| 5 | Cancelar un pedido en preparación | Pasa a "Cancelado" y sus botones desaparecen | ✅ |
+| 6 | Avanzar un pedido a "En camino" | Se asigna un repartidor y aparece la notificación "Pedido N° X va en camino" | ✅ |
+| 7 | Minimizar la app y esperar 15 s | La notificación cambia a "llegó a destino" y el servicio se detiene | ✅ |
+| 8 | Apagar y encender el Wi-Fi | Mensajes "Sin Wi-Fi…" y "Conectado a Wi-Fi…"; en Inicio se recarga el resumen | ✅ |
+| 9 | Pedidos → Exportar CSV | Selector con `pedidos.csv`; `adb shell run-as … cat` muestra el contenido | ✅ |
+| 10 | Leer la URI del provider con `adb shell content read` | `SecurityException: Permission Denial` | ✅ |
+| 11 | Compartir un pedido | Selector con el texto del pedido y el enlace `pizzeriaapp://pedido/N` | ✅ |
+| 12 | `adb shell am start -W -a android.intent.action.VIEW -d "pizzeriaapp://pedido/2" com.miempresa.pizzeriaapp` | Se abre `PedidosActivity` con el pedido N° 2 destacado | ✅ |
+| 13 | El mismo comando con `pedido/99` | Mensaje "Error: no existe el pedido N° 99." | ✅ |
+| 14 | Escribir datos inválidos y válidos en Registrar cliente | ⚠ y mensaje en rojo mientras se escribe, ✓ al corregir; Guardar se activa con los 4 datos válidos | ✅ |
+| 15 | Nuevo pedido sin cliente o sin productos | Botón desactivado y texto que indica qué falta | ✅ |
+| 16 | Girar el teléfono en los formularios | Formulario centrado con ancho máximo; lo escrito se mantiene | ✅ |
 
-### Ajuste realizado a partir de las pruebas
+### Ajustes realizados a partir de las pruebas
 
 | Prueba | Problema detectado | Ajuste |
 |---|---|---|
-| 12 | Un pedido entregado seguía mostrando un botón "Avanzar estado"; al tocarlo aparecía el error "ya fue entregado", aunque el pedido no tiene un estado siguiente. | `TarjetaPedido` muestra el botón solo si el estado tiene un siguiente (`estado.siguiente != null`). Un pedido entregado queda en "Entregado" de forma permanente. La validación del repositorio se mantiene como respaldo. |
+| 8 | Al apagar y encender el Wi-Fi no aparecía ningún mensaje. | El receptor revisaba solo la red activa (que sigue siendo la móvil unos segundos mientras el Wi-Fi se valida) y dependía de un aviso inicial que no siempre llega. Ahora revisa si hay **alguna** red Wi-Fi conectada, toma el estado inicial al registrarse y escucha también `WIFI_STATE_CHANGED_ACTION`. |
+| 9 | El botón Exportar CSV no hacía nada. | La Activity no le entregaba la acción a `AppPedidos`, que usaba su valor por defecto vacío. Se conectó `alExportar` en `onCreate`. |
 
 ## Evidencias
 
-### 1. Estructura MVVM del proyecto
+Las capturas de pantalla son del emulador **Medium Phone API 37.0**. Las de consola son de la terminal de Android Studio.
 
-| Módulo `:app` (View y ViewModel) | Módulos `:data` y `:utils` (Model) |
-|---|---|
-| <img src="Evidencias/Semana%207/01.%20Estructura%20MVVM/01.%20Estructura%20MVVM.png" width="300"> | <img src="Evidencias/Semana%207/01.%20Estructura%20MVVM/02.%20Estructura%20data%20y%20utils.png" width="300"> |
+### 1. Activities e intents explícitos
 
-### 2. Pruebas automatizadas (12 de 12)
+| Inicio (`MainActivity`) | `PedidosActivity` | `RepartidoresActivity` |
+|:---:|:---:|:---:|
+| <img src="Evidencias/Semana%208/01.%20Activities/Inicio%20-%20Vertical.png" width="220"> | <img src="Evidencias/Semana%208/01.%20Activities/Pedidos.png" width="220"> | <img src="Evidencias/Semana%208/01.%20Activities/Repartidores.png" width="220"> |
 
-<img src="Evidencias/Semana%207/02.%20Pruebas%20automatizadas/Reporte%20pruebas%20unitarias%20-%2012%20de%2012.png" width="700">
+**Inicio en horizontal (dos columnas)**
 
-### 3. Retroalimentación: título e indicador durante la carga
+<img src="Evidencias/Semana%208/01.%20Activities/Inicio%20-%20Horizontal.png" width="620">
 
-| Título del destino mientras carga Pedidos | Navegación entre Pedidos, Clientes y Productos |
-|---|---|
-| <img src="Evidencias/Semana%207/03.%20Retroalimentacion/Titulo%20durante%20la%20carga%20-%20Celular.gif" width="240"> | <img src="Evidencias/Semana%207/03.%20Retroalimentacion/Navegacion%20-%20Celular.gif" width="240"> |
+### 2. Service: notificaciones de reparto
 
-### 4. Vistas conectadas a los ViewModels
+| Va en camino | Llegó a destino |
+|:---:|:---:|
+| <img src="Evidencias/Semana%208/02.%20Service/Notificacion%20en%20camino.png" width="220"> | <img src="Evidencias/Semana%208/02.%20Service/Notificacion%20llego%20a%20destino.png" width="220"> |
 
-**Inicio (MainViewModel)**
+### 3. Broadcast Receiver: Wi-Fi
 
-| Carga inicial e Inicio | Inicio actualizado al final de las pruebas |
-|---|---|
-| <img src="Evidencias/Semana%207/04.%20Pruebas%20manuales/Inicio%20-%20Celular.png" width="480"> | <img src="Evidencias/Semana%207/04.%20Pruebas%20manuales/Inicio%20actualizado%20-%20Celular.png" width="260"> |
+| Wi-Fi desconectado | Wi-Fi conectado (recarga el resumen) |
+|:---:|:---:|
+| <img src="Evidencias/Semana%208/03.%20Broadcast%20Receiver/Wifi%20desconectado.png" width="220"> | <img src="Evidencias/Semana%208/03.%20Broadcast%20Receiver/Wifi%20conectado.png" width="220"> |
 
-**Registro de clientes (RegistroViewModel → ConsultaViewModel)**
+### 4. Content Provider: exportar pedidos a CSV
 
-| Correo inválido | Correo duplicado | Cliente registrado | Volver atrás |
-|---|---|---|---|
-| <img src="Evidencias/Semana%207/04.%20Pruebas%20manuales/Error%20registro_CorreoInvalido%20-%20Celular.gif" width="180"> | <img src="Evidencias/Semana%207/04.%20Pruebas%20manuales/Error%20registro_CorreoDuplicado%20-%20Celular.gif" width="180"> | <img src="Evidencias/Semana%207/04.%20Pruebas%20manuales/Cliente%20registrado%20-%20Celular.gif" width="180"> | <img src="Evidencias/Semana%207/04.%20Pruebas%20manuales/Volver%20atras%20-%20Celular.gif" width="180"> |
+| Selector con `pedidos.csv` |
+|:---:|
+| <img src="Evidencias/Semana%208/04.%20Content%20Provider/Exportar%20CSV.png" width="220"> |
 
-**Pedidos (RegistroViewModel → ConsultaViewModel)**
+**Contenido del CSV** (`adb shell run-as com.miempresa.pizzeriaapp cat cache/exportaciones/pedidos.csv`)
 
-| Pedido sin cliente | Nuevo pedido con descuento y pedido creado | Avanzar estado hasta Entregado |
-|---|---|---|
-| <img src="Evidencias/Semana%207/04.%20Pruebas%20manuales/Error%20crear%20pedido_SinUsuario%20-%20Celular.gif" width="200"> | <img src="Evidencias/Semana%207/04.%20Pruebas%20manuales/Nuevo%20pedido%20con%20descuento%20-%20Celular.gif" width="200"> | <img src="Evidencias/Semana%207/04.%20Pruebas%20manuales/Avanzar%20estado%20-%20Celular.gif" width="200"> |
+<img src="Evidencias/Semana%208/04.%20Content%20Provider/Contenido%20CSV.png" width="900">
 
-**Rotación de pantalla (los ViewModels conservan el estado)**
+**Acceso sin permiso bloqueado** (`adb shell content read --uri content://com.miempresa.pizzeriaapp.archivos/...`)
 
-| Pedidos y navegación en horizontal | Nuevo pedido a medio llenar |
-|---|---|
-| <img src="Evidencias/Semana%207/04.%20Pruebas%20manuales/Rotacion%20Formulario%20-%20Celular.gif" width="240"> | <img src="Evidencias/Semana%207/04.%20Pruebas%20manuales/Rotacion%20Formulario%202%20-%20Celular.gif" width="240"> |
+<img src="Evidencias/Semana%208/04.%20Content%20Provider/Permiso%20denegado.png" width="900">
+
+### 5. Intents implícitos e intent filter
+
+| Compartir pedido (`ACTION_SEND`) |
+|:---:|
+| <img src="Evidencias/Semana%208/05.%20Intents%20implicitos/Compartir%20pedido.png" width="220"> |
+
+**Enlace externo `pizzeriaapp://pedido/N`**: con `pedido/2` y con `pedido/99`, Android resuelve el intent filter y abre `PedidosActivity` (`Activity: com.miempresa.pizzeriaapp/.PedidosActivity`). Dentro de la app, el pedido 2 aparece destacado y para el 99 se muestra "Error: no existe el pedido N° 99."
+
+<img src="Evidencias/Semana%208/05.%20Intents%20implicitos/Enlace%20Pedidos.png" width="900">
+
+### 6. Validación en tiempo real y responsividad
+
+| Registrar cliente: ⚠ y ✓ en vivo | Nuevo pedido: botón desactivado y contador |
+|:---:|:---:|
+| <img src="Evidencias/Semana%208/06.%20Validacion%20y%20responsividad/Validacion%20registro.png" width="220"> | <img src="Evidencias/Semana%208/06.%20Validacion%20y%20responsividad/Validacion%20pedido.png" width="220"> |
+
+**Formulario en horizontal: centrado con ancho máximo y datos conservados al girar**
+
+<img src="Evidencias/Semana%208/06.%20Validacion%20y%20responsividad/Formulario%20horizontal.png" width="620">
+
+### 7. Pruebas automatizadas
+
+**Unitarias: 37 de 37**
+
+<img src="Evidencias/Semana%208/07.%20Pruebas/Tests%20unitarios.png" width="800">
+
+**Instrumentadas (UI con Compose e integración): 8 de 8**
+
+<img src="Evidencias/Semana%208/07.%20Pruebas/Tests%20instrumentados.png" width="600">
 
 ## Versiones anteriores
 
 - Semana 4: tag `semana-4`
 - Semana 5: tag `semana-5`
-- Semana 6: tag `semana-6` (animaciones, menú desplegable e indicadores de progreso; sus evidencias están en `Evidencias/Semana 6`)
-- Semana 7: tag `semana-7` (reestructuración MVVM con SOLID y KISS, sus evidencias están en `Evidencias/Semana 7`)
+- Semana 6: tag `semana-6` (animaciones, menú desplegable e indicadores de progreso; evidencias en `Evidencias/Semana 6`)
+- Semana 7: tag `semana-7` (reestructuración MVVM con SOLID y KISS; evidencias en `Evidencias/Semana 7`)
+- Semana 8: tag `semana-8` (Activities, componentes de Android, intents y pruebas de UI; evidencias en `Evidencias/Semana 8`)
