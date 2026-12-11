@@ -37,6 +37,9 @@ import com.miempresa.pizzeriaapp.viewmodel.EstadoRegistro
 import com.miempresa.pizzeriaapp.viewmodel.MainViewModel
 import com.miempresa.pizzeriaapp.viewmodel.Pantalla
 import com.miempresa.pizzeriaapp.viewmodel.RegistroViewModel
+import android.Manifest
+import androidx.activity.result.contract.ActivityResultContracts
+import com.miempresa.pizzeriaapp.componentes.Notificaciones
 
 // Duración de las animaciones.
 private const val DURACION_FADE_IN = 500
@@ -51,6 +54,9 @@ class MainActivity : ComponentActivity() {
     // Pantalla pedida por otra Activity (por ejemplo, desde el menú de PedidosActivity).
     private var destinoExterno by mutableStateOf<Pantalla?>(null)
 
+    private val pedirPermisoNotificaciones =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -62,6 +68,10 @@ class MainActivity : ComponentActivity() {
                     alAtenderDestino = { destinoExterno = null }
                 )
             }
+        }
+        // Solo la primera vez que se crea la Activity, no cada vez que se gira la pantalla.
+        if (savedInstanceState == null && !Notificaciones.permisoConcedido(this)) {
+            pedirPermisoNotificaciones.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 

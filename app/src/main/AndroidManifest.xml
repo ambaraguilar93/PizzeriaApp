@@ -2,6 +2,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- Notificaciones y servicio en primer plano. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+
     <application
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -38,6 +43,12 @@
             android:name=".RepartidoresActivity"
             android:exported="false"
             android:theme="@style/Theme.PizzeriaApp" />
+
+        <!-- Simula el reparto y notifica. -->
+        <service
+            android:name=".componentes.ServicioEntrega"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
     </application>
 

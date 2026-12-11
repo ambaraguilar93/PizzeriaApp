@@ -37,6 +37,8 @@ import com.miempresa.pizzeriaapp.viewmodel.EstadoConsulta
 import com.miempresa.pizzeriaapp.viewmodel.EstadoRegistro
 import com.miempresa.pizzeriaapp.viewmodel.Pantalla
 import com.miempresa.pizzeriaapp.viewmodel.RegistroViewModel
+import com.miempresa.pizzeriaapp.componentes.ServicioEntrega
+import com.miempresa.pizzeriaapp.modelo.Pedido
 
 // Activity de gestión de pedidos: listado (con avanzar y cancelar) y formulario de nuevo pedido.
 class PedidosActivity : ComponentActivity() {
@@ -56,7 +58,8 @@ class PedidosActivity : ComponentActivity() {
                     alIrA = { destino ->
                         startActivity(intentPara(this, destino))
                         finish()
-                    }
+                    },
+                    alSalirAReparto = { pedido -> ServicioEntrega.iniciar(this, pedido) }
                 )
             }
         }
@@ -68,6 +71,7 @@ fun AppPedidos(
     pantallaInicial: Pantalla,
     alSalir: () -> Unit,
     alIrA: (Pantalla) -> Unit,
+    alSalirAReparto: (Pedido) -> Unit = {},
     registroViewModel: RegistroViewModel = viewModel(factory = registroViewModelFactory),
     consultaViewModel: ConsultaViewModel = viewModel(factory = consultaViewModelFactory)
 ) {
@@ -145,7 +149,7 @@ fun AppPedidos(
                             pedidos = estadoConsulta.pedidos,
                             estadisticas = estadoConsulta.estadisticas,
                             mensaje = estadoConsulta.mensaje,
-                            alAvanzarEstado = consultaViewModel::avanzarEstado,
+                            alAvanzarEstado = { pedido -> consultaViewModel.avanzarEstado(pedido, alSalirAReparto) },
                             alCancelar = consultaViewModel::cancelarPedido
                         )
                     } else {

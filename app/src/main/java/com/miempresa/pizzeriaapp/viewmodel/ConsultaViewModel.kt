@@ -13,6 +13,7 @@ import com.miempresa.pizzeriaapp.repositorio.ClienteRepositorio
 import com.miempresa.pizzeriaapp.repositorio.PedidoRepositorio
 import com.miempresa.pizzeriaapp.repositorio.ProductoRepositorio
 import com.miempresa.pizzeriaapp.util.Resultado
+import com.miempresa.pizzeriaapp.modelo.EstadoPedido
 import kotlinx.coroutines.launch
 
 // Estado de las pantallas de consulta: Clientes, Pedidos y Productos.
@@ -92,9 +93,15 @@ class ConsultaViewModel(
         }
     }
 
-    // Avanza el pedido al siguiente estado.
-    fun avanzarEstado(pedido: Pedido) =
-        actualizarPedido(pedido, pedidoRepositorio::avanzarEstado) { actualizado ->
+    // Avanza el pedido al siguiente estado. Si sale a reparto, avisa con alSalirAReparto.
+    fun avanzarEstado(pedido: Pedido, alSalirAReparto: (Pedido) -> Unit = {}) =
+        actualizarPedido(
+            pedido,
+            pedidoRepositorio::avanzarEstado,
+            alTerminar = { actualizado ->
+                if (actualizado.estado == EstadoPedido.EN_CAMINO) alSalirAReparto(actualizado)
+            }
+        ) { actualizado ->
             "Pedido N° ${actualizado.id} pasó a '${actualizado.estado.etiqueta}'."
         }
 
@@ -108,6 +115,7 @@ class ConsultaViewModel(
     private fun actualizarPedido(
         pedido: Pedido,
         operacion: suspend (Pedido) -> Resultado<Pedido>,
+        alTerminar: (Pedido) -> Unit = {},
         mensajeExito: (Pedido) -> String
     ) {
         if (estadoActual.procesando) return
@@ -119,11 +127,13 @@ class ConsultaViewModel(
                     val actualizado = resultado.valor
                     val pedidos = estadoActual.pedidos.map { if (it.id == actualizado.id) actualizado else it }
                     _estado.value = estadoActual.copy(
+
                         procesando = false,
                         pedidos = pedidos,
                         estadisticas = calcularEstadisticas(pedidos),
                         mensaje = mensajeExito(actualizado)
                     )
+                    alTerminar(actualizado)
                 }
                 is Resultado.Error -> _estado.value = estadoActual.copy(
                     procesando = false,
