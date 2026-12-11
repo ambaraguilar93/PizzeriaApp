@@ -1,6 +1,7 @@
 package com.miempresa.pizzeriaapp
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -9,13 +10,17 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,7 +32,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.miempresa.pizzeriaapp.componentes.ExportadorPedidos
+import com.miempresa.pizzeriaapp.componentes.ServicioEntrega
+import com.miempresa.pizzeriaapp.componentes.escucharWifi
+import com.miempresa.pizzeriaapp.modelo.Pedido
 import com.miempresa.pizzeriaapp.ui.theme.PizzeriaAppTheme
 import com.miempresa.pizzeriaapp.view.BarraSuperior
 import com.miempresa.pizzeriaapp.view.PantallaNuevoPedido
@@ -37,18 +47,9 @@ import com.miempresa.pizzeriaapp.viewmodel.EstadoConsulta
 import com.miempresa.pizzeriaapp.viewmodel.EstadoRegistro
 import com.miempresa.pizzeriaapp.viewmodel.Pantalla
 import com.miempresa.pizzeriaapp.viewmodel.RegistroViewModel
-import com.miempresa.pizzeriaapp.componentes.ServicioEntrega
-import com.miempresa.pizzeriaapp.modelo.Pedido
-import android.widget.Toast
-import com.miempresa.pizzeriaapp.componentes.escucharWifi
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.unit.dp
-import com.miempresa.pizzeriaapp.componentes.ExportadorPedidos
 
-// Activity de gestión de pedidos: listado (con avanzar y cancelar) y formulario de nuevo pedido.
+// Activity de gestión de pedidos: listado (avanzar, cancelar, compartir, exportar) y formulario de nuevo pedido.
+// También recibe el enlace externo pizzeriaapp://pedido/N (intent filter en el Manifest).
 class PedidosActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -57,6 +58,8 @@ class PedidosActivity : ComponentActivity() {
 
         // Pantalla que pidió la Activity que nos abrió (por defecto, el listado).
         val pantallaInicial = intent.pantallaSolicitada() ?: Pantalla.PEDIDOS
+        // Si la Activity se abrió con el enlace pizzeriaapp://pedido/N, este es el N.
+        val idDestacado = intent.idPedidoDelEnlace()
 
         setContent {
             PizzeriaAppTheme {
@@ -68,10 +71,13 @@ class PedidosActivity : ComponentActivity() {
                         finish()
                     },
                     alSalirAReparto = { pedido -> ServicioEntrega.iniciar(this, pedido) },
-                    alExportar = { pedidos -> ExportadorPedidos.compartir(this, pedidos) }
+                    alExportar = { pedidos -> ExportadorPedidos.compartir(this, pedidos) },
+                    alCompartir = { pedido -> startActivity(intentCompartir(pedido)) },
+                    idDestacado = idDestacado
                 )
             }
         }
+
         // Broadcast Receiver: avisa los cambios de Wi-Fi.
         escucharWifi { conectado ->
             val mensaje = if (conectado) "Conectado a Wi-Fi"
@@ -88,6 +94,8 @@ fun AppPedidos(
     alIrA: (Pantalla) -> Unit,
     alSalirAReparto: (Pedido) -> Unit = {},
     alExportar: (List<Pedido>) -> Unit = {},
+    alCompartir: (Pedido) -> Unit = {},
+    idDestacado: Int? = null,
     registroViewModel: RegistroViewModel = viewModel(factory = registroViewModelFactory),
     consultaViewModel: ConsultaViewModel = viewModel(factory = consultaViewModelFactory)
 ) {
@@ -130,6 +138,12 @@ fun AppPedidos(
     }
 
     BackHandler { volver() }
+
+    // Si el enlace pide un pedido que no existe, se avisa en vez de fallar.
+    val avisoEnlace = if (
+        idDestacado != null && cargaInicialHecha && !estadoConsulta.cargando &&
+        estadoConsulta.pedidos.none { it.id == idDestacado }
+    ) "Error: no existe el pedido N° $idDestacado." else null
 
     Scaffold(
         topBar = {
@@ -178,9 +192,11 @@ fun AppPedidos(
                         PantallaPedidos(
                             pedidos = estadoConsulta.pedidos,
                             estadisticas = estadoConsulta.estadisticas,
-                            mensaje = estadoConsulta.mensaje,
+                            mensaje = estadoConsulta.mensaje ?: avisoEnlace,
                             alAvanzarEstado = { pedido -> consultaViewModel.avanzarEstado(pedido, alSalirAReparto) },
-                            alCancelar = consultaViewModel::cancelarPedido
+                            alCancelar = consultaViewModel::cancelarPedido,
+                            alCompartir = alCompartir,
+                            idDestacado = idDestacado
                         )
                     } else {
                         PantallaNuevoPedido(

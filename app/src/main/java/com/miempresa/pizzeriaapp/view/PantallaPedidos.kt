@@ -20,19 +20,45 @@ import com.miempresa.pizzeriaapp.negocio.EstadisticasVentas
 import com.miempresa.pizzeriaapp.negocio.calcularEstadisticas
 import com.miempresa.pizzeriaapp.ui.theme.PizzeriaAppTheme
 import com.miempresa.pizzeriaapp.util.formatearPrecio
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 
-// Lista de pedidos con estadísticas y botón para avanzar su estado.
+// Lista de pedidos con estadísticas y botones para avanzar, cancelar y compartir.
 @Composable
 fun PantallaPedidos(
     pedidos: List<Pedido>,
     estadisticas: EstadisticasVentas?,
     mensaje: String?,
     alAvanzarEstado: (Pedido) -> Unit,
-    alCancelar: (Pedido) -> Unit,                          // NUEVO
+    alCancelar: (Pedido) -> Unit,
+    alCompartir: (Pedido) -> Unit = {},
+    idDestacado: Int? = null,          // pedido que llegó por enlace externo
     modifier: Modifier = Modifier
 ) {
+    val estadoLista = rememberLazyListState()
+    var yaSeDesplazo by rememberSaveable { mutableStateOf(false) }
+
+    // Si se llegó por un enlace, baja una sola vez hasta el pedido destacado.
+    LaunchedEffect(pedidos) {
+        val posicion = pedidos.indexOfFirst { it.id == idDestacado }
+        if (!yaSeDesplazo && posicion >= 0) {
+            // Antes de los pedidos van la tarjeta de estadísticas y el mensaje (si existen).
+            val antes = (if (estadisticas != null) 1 else 0) + (if (mensaje != null) 1 else 0)
+            estadoLista.animateScrollToItem(antes + posicion)
+            yaSeDesplazo = true
+        }
+    }
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
+        state = estadoLista,
         contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -49,8 +75,10 @@ fun PantallaPedidos(
             TarjetaPedido(
                 pedido = pedido,
                 estado = pedido.estado,
+                destacado = pedido.id == idDestacado,
                 alAvanzarEstado = { alAvanzarEstado(pedido) },
-                alCancelar = { alCancelar(pedido) }                // NUEVO
+                alCancelar = { alCancelar(pedido) },
+                alCompartir = { alCompartir(pedido) }
             )
         }
     }
@@ -61,10 +89,17 @@ fun PantallaPedidos(
 fun TarjetaPedido(
     pedido: Pedido,
     estado: EstadoPedido = pedido.estado,
+    destacado: Boolean = false,
     alAvanzarEstado: (() -> Unit)? = null,
-    alCancelar: (() -> Unit)? = null
+    alCancelar: (() -> Unit)? = null,
+    alCompartir: (() -> Unit)? = null
 ) {
-    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+    OutlinedCard(
+        modifier = Modifier.fillMaxWidth(),
+        // El pedido abierto desde un enlace se marca con un borde más grueso y de color.
+        border = if (destacado) BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+        else CardDefaults.outlinedCardBorder()
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -83,12 +118,20 @@ fun TarjetaPedido(
             val mostrarCancelar = alCancelar != null && estado.sePuedeCancelar
             val mostrarAvanzar = alAvanzarEstado != null && siguiente != null
 
-            if (mostrarCancelar || mostrarAvanzar) {
+            if (alCompartir != null || mostrarCancelar || mostrarAvanzar) {
                 Spacer(Modifier.height(6.dp))
                 Row(
-                    modifier = Modifier.align(Alignment.End),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    // Compartir siempre está disponible, en cualquier estado.
+                    if (alCompartir != null) {
+                        IconButton(onClick = alCompartir) {
+                            Icon(Icons.Default.Share, contentDescription = "Compartir pedido")
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))   // empuja los demás botones a la derecha
                     if (alCancelar != null && estado.sePuedeCancelar) {
                         OutlinedButton(onClick = alCancelar) { Text("Cancelar") }
                     }

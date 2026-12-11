@@ -33,12 +33,22 @@
             </intent-filter>
         </activity>
 
-        <!-- Gestión de pedidos. exported="false": solo se abre desde esta app. -->
+        <!-- Gestión de pedidos. -->
         <activity
             android:name=".PedidosActivity"
-            android:exported="false"
+            android:exported="true"
             android:theme="@style/Theme.PizzeriaApp"
-            android:windowSoftInputMode="adjustResize" />
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <!-- VIEW: "mostrar este dato". BROWSABLE: se puede abrir desde un enlace. -->
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="pizzeriaapp"
+                    android:host="pedido" />
+            </intent-filter>
+        </activity>
 
         <!-- Seguimiento de repartidores. -->
         <activity
