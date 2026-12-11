@@ -39,6 +39,8 @@ import com.miempresa.pizzeriaapp.viewmodel.Pantalla
 import com.miempresa.pizzeriaapp.viewmodel.RegistroViewModel
 import com.miempresa.pizzeriaapp.componentes.ServicioEntrega
 import com.miempresa.pizzeriaapp.modelo.Pedido
+import android.widget.Toast
+import com.miempresa.pizzeriaapp.componentes.escucharWifi
 
 // Activity de gestión de pedidos: listado (con avanzar y cancelar) y formulario de nuevo pedido.
 class PedidosActivity : ComponentActivity() {
@@ -62,6 +64,12 @@ class PedidosActivity : ComponentActivity() {
                     alSalirAReparto = { pedido -> ServicioEntrega.iniciar(this, pedido) }
                 )
             }
+        }
+        // Broadcast Receiver: avisa los cambios de Wi-Fi.
+        escucharWifi { conectado ->
+            val mensaje = if (conectado) "Conectado a Wi-Fi"
+            else "Sin Wi-Fi: la app sigue funcionando con los datos locales"
+            Toast.makeText(this, mensaje, Toast.LENGTH_SHORT).show()
         }
     }
 }

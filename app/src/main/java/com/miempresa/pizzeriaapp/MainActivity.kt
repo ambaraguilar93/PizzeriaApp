@@ -40,6 +40,8 @@ import com.miempresa.pizzeriaapp.viewmodel.RegistroViewModel
 import android.Manifest
 import androidx.activity.result.contract.ActivityResultContracts
 import com.miempresa.pizzeriaapp.componentes.Notificaciones
+import android.widget.Toast
+import com.miempresa.pizzeriaapp.componentes.escucharWifi
 
 // Duración de las animaciones.
 private const val DURACION_FADE_IN = 500
@@ -72,6 +74,16 @@ class MainActivity : ComponentActivity() {
         // Solo la primera vez que se crea la Activity, no cada vez que se gira la pantalla.
         if (savedInstanceState == null && !Notificaciones.permisoConcedido(this)) {
             pedirPermisoNotificaciones.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+
+        // Broadcast Receiver: avisa los cambios de Wi-Fi y, al reconectar, actualiza el resumen.
+        escucharWifi { conectado ->
+            if (conectado) {
+                Toast.makeText(this, "Conectado a Wi-Fi: datos actualizados", Toast.LENGTH_SHORT).show()
+                mainViewModel.actualizarResumenSiEstaEnInicio()
+            } else {
+                Toast.makeText(this, "Sin Wi-Fi: la app sigue funcionando con los datos locales", Toast.LENGTH_LONG).show()
+            }
         }
     }
 
