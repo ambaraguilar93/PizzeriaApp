@@ -1,23 +1,21 @@
 # PizzeriaApp — Semana 8: Aplicando Android UI y conceptos adicionales
 
-Aplicación Android en Kotlin para gestionar clientes, productos, pedidos y repartos de una pizzería.
-Esta semana la aplicación incorpora **varias Activities conectadas con intents explícitos**, los tres
-**componentes de Android** (Service, Broadcast Receiver y Content Provider), **intents implícitos con intent filter**,
-**validación en tiempo real** en los formularios y **pruebas de UI con Jetpack Compose**, manteniendo la arquitectura
-MVVM de la semana 7.
+Aplicación Android en Kotlin para gestionar clientes, productos, pedidos y repartos de una pizzería. Esta semana incorpora
+**varias Activities con intents explícitos**, los componentes **Service, Broadcast Receiver y Content Provider**,
+**intents implícitos con intent filter**, **validación en tiempo real** y **pruebas de UI con Compose**, manteniendo la arquitectura MVVM de la semana 7.
 
 ## Resumen de la semana 8
 
 | Requerimiento | Implementación | Dónde está |
 |---|---|---|
-| Activities e intents explícitos | `MainActivity` (Inicio, Clientes, Productos), `PedidosActivity` (listado y nuevo pedido) y `RepartidoresActivity` (seguimiento de repartos). Se abren con intents explícitos que llevan la pantalla destino como extra. | `MainActivity.kt`, `PedidosActivity.kt`, `RepartidoresActivity.kt`, `Navegacion.kt` |
-| Service | `ServicioEntrega`: servicio en primer plano que simula el viaje del repartidor y notifica "va en camino" y "llegó a destino", aunque la app esté minimizada. | `componentes/ServicioEntrega.kt`, `componentes/Notificaciones.kt` |
-| Broadcast Receiver | `ReceptorWifi`: escucha los cambios de conexión con un `IntentFilter`, avisa al conectarse o desconectarse del Wi-Fi y, al reconectar, actualiza el resumen de Inicio. | `componentes/ReceptorWifi.kt` |
-| Content Provider | `FileProvider` que exporta la lista de pedidos a CSV y la comparte con permiso temporal de solo lectura. | `componentes/ExportadorPedidos.kt`, `res/xml/rutas_exportacion.xml` |
-| Intent implícito | Botón **Compartir** en cada pedido (`ACTION_SEND` + `text/plain`) y botón **Exportar CSV** (`ACTION_SEND` + `text/csv`). | `Navegacion.kt`, `componentes/ExportadorPedidos.kt` |
-| Intent filter | El enlace `pizzeriaapp://pedido/N` abre `PedidosActivity` directamente en el pedido N y lo destaca. | `AndroidManifest.xml`, `Navegacion.kt` |
-| Interfaz | Pantalla principal con logo, resumen y accesos; validación en tiempo real; cancelación de pedidos; repartidores; diseño responsivo (dos columnas en horizontal y formularios con ancho máximo). | `view/` |
-| Pruebas | 37 pruebas unitarias y 8 instrumentadas (UI con Compose e integración del Content Provider), además de pruebas manuales. | `app/src/test`, `app/src/androidTest` |
+| Activities e intents explícitos | `MainActivity` (Inicio, Clientes, Productos), `PedidosActivity` (listado y nuevo pedido) y `RepartidoresActivity` (repartos), conectadas con intents explícitos que llevan la pantalla destino como extra. | `MainActivity.kt`, `PedidosActivity.kt`, `RepartidoresActivity.kt`, `Navegacion.kt` |
+| Service | `ServicioEntrega`: servicio en primer plano que simula el reparto y notifica "va en camino" y "llegó a destino", aunque la app esté minimizada. | `componentes/ServicioEntrega.kt`, `componentes/Notificaciones.kt` |
+| Broadcast Receiver | `ReceptorWifi`: escucha los cambios de red con un `IntentFilter`, avisa al conectarse o desconectarse del Wi-Fi y, al reconectar, actualiza el resumen. | `componentes/ReceptorWifi.kt` |
+| Content Provider | `FileProvider` que exporta los pedidos a CSV con permiso temporal de solo lectura. | `componentes/ExportadorPedidos.kt`, `res/xml/rutas_exportacion.xml` |
+| Intent implícito | **Compartir** pedido (`ACTION_SEND` + `text/plain`) y **Exportar CSV** (`ACTION_SEND` + `text/csv`). | `Navegacion.kt`, `componentes/ExportadorPedidos.kt` |
+| Intent filter | El enlace `pizzeriaapp://pedido/N` abre `PedidosActivity` en el pedido N y lo destaca. | `AndroidManifest.xml`, `Navegacion.kt` |
+| Interfaz | Pantalla principal con logo, resumen y accesos, validación en tiempo real, cancelación de pedidos, repartidores, diseño responsivo. | `view/` |
+| Pruebas | 37 unitarias, 8 instrumentadas (UI con Compose e integración del Content Provider) y 16 manuales. | `app/src/test`, `app/src/androidTest` |
 
 ## Arquitectura
 
@@ -51,215 +49,141 @@ flowchart TB
 ```
 
 - **Las Activities** solo conectan: crean la interfaz, inician los componentes y abren otras Activities.
-- **Los ViewModels no conocen Android**: no reciben un `Context`. Por ejemplo, `ConsultaViewModel.avanzarEstado()` solo *avisa* que un pedido salió a reparto, y es `PedidosActivity` la que inicia el Service.
+- **Los ViewModels no conocen Android** (no reciben `Context`): `ConsultaViewModel.avanzarEstado()` solo *avisa* que un pedido salió a reparto, y `PedidosActivity` inicia el Service.
 - **La lógica pura está en `:data` y `:utils`** (CSV, texto para compartir, validaciones), por eso se prueba sin emulador.
 
-## Activities e intents explícitos
+## Activities e intents
 
-| Activity | Pantallas | Cómo se abre |
-|---|---|---|
-| `MainActivity` | Inicio, Clientes, Registrar cliente, Productos | Ícono de la app (`MAIN` / `LAUNCHER`). Al volver desde otra Activity usa `FLAG_ACTIVITY_CLEAR_TOP` + `SINGLE_TOP`, recibe la pantalla en `onNewIntent` y no se crea una copia. |
-| `PedidosActivity` | Pedidos, Nuevo pedido | Intent explícito con el extra `EXTRA_PANTALLA` (desde Inicio o el menú), o enlace externo `pizzeriaapp://pedido/N`. |
-| `RepartidoresActivity` | Repartidores | Intent explícito desde Inicio o el menú. |
-
-Todos los intents explícitos se construyen en un solo lugar, `intentPara(context, pantalla)` en `Navegacion.kt`. El menú
-desplegable funciona igual desde cualquier Activity: si la pantalla elegida vive en otra Activity, la abre con su intent.
-
-**Repartidores (versión mínima):** 2 repartidores fijos (Matías Soto, en moto, y Valentina Díaz, en bicicleta). Cuando un
-pedido pasa de "Listo" a "En camino", se le asigna el repartidor con menos pedidos en camino (`elegirRepartidor` en
-`Operaciones.kt`). Un pedido no puede salir a reparto sin repartidor, y solo se puede **cancelar** antes de salir
-(En preparación o Listo).
+- Todos los intents explícitos se crean en `intentPara(context, pantalla)` (`Navegacion.kt`), con el extra `EXTRA_PANTALLA`. El menú desplegable funciona igual desde cualquier Activity.
+- Al volver a `MainActivity` se usan `FLAG_ACTIVITY_CLEAR_TOP` + `SINGLE_TOP`: se reutiliza la existente, que recibe la pantalla en `onNewIntent`.
+- **Compartir pedido:** `ACTION_SEND` + `text/plain` con `EXTRA_SUBJECT` y `EXTRA_TEXT`, Android muestra las apps que reciben texto. El texto incluye el enlace del pedido.
+- **Intent filter:** `PedidosActivity` (`exported="true"`) declara `VIEW`, `DEFAULT`, `BROWSABLE` y `<data scheme="pizzeriaapp" host="pedido">`. `idPedidoDelEnlace()` valida el enlace, si el pedido no existe muestra *"Error: no existe el pedido N° 99."* y un enlace mal formado se ignora.
+- **Repartidores (versión mínima):** 2 repartidores fijos. Al pasar de "Listo" a "En camino" se asigna el que tenga menos pedidos en camino (`elegirRepartidor`). Un pedido solo se puede **cancelar** antes de salir a reparto.
 
 ## Componentes de Android
 
 ### Service: `ServicioEntrega`
 
-1. Al pasar un pedido a "En camino", `ConsultaViewModel` avisa con `alSalirAReparto` y `PedidosActivity` llama a
-   `ServicioEntrega.iniciar(...)` con el id, el cliente y el repartidor como extras.
-2. El servicio pasa a **primer plano** (`ServiceCompat.startForeground`, tipo `dataSync`) con la notificación fija
-   "Repartos en curso" y publica **"Pedido N° X va en camino"**.
-3. Una corrutina espera 15 segundos (el viaje simulado) y reemplaza el aviso por **"Pedido N° X llegó a destino"**.
-4. Cuando no quedan repartos en curso, se detiene solo (`stopForeground` + `stopSelf`). Si hay varios pedidos en camino, los atiende al mismo tiempo.
+1. Al pasar un pedido a "En camino", `PedidosActivity` llama a `ServicioEntrega.iniciar(...)` con id, cliente y repartidor como extras.
+2. El servicio pasa a **primer plano** (`startForeground`, tipo `dataSync`) con la notificación fija "Repartos en curso" y publica **"Pedido N° X va en camino"**.
+3. Una corrutina espera 15 s y reemplaza el aviso por **"Pedido N° X llegó a destino"**. Atiende varios pedidos a la vez.
+4. Sin repartos en curso, se detiene solo (`stopForeground` + `stopSelf`).
 
-El servicio **no cambia el pedido a "Entregado"**: lo confirma el usuario en la app. Así la lista en pantalla siempre
-coincide con los datos. Al tocar la notificación se abre el listado de pedidos (`PendingIntent` inmutable).
-
-Como el `minSdk` es 23, las notificaciones usan `NotificationCompat` y el canal se crea solo en Android 8 o superior.
-El permiso `POST_NOTIFICATIONS` (Android 13 o superior) se pide **dentro de la app** al abrirla por primera vez. Si se rechaza, la app funciona igual, pero sin avisos.
+El servicio **no marca el pedido como "Entregado"** (lo confirma el usuario), así la lista siempre coincide con los datos.
+Las notificaciones usan `NotificationCompat` (minSdk 23), el canal se crea en Android 8+ y el permiso `POST_NOTIFICATIONS` se pide al abrir la app, si se rechaza, la app funciona sin avisos.
 
 ### Broadcast Receiver: `ReceptorWifi`
 
-- Se registra **en el código** con `ContextCompat.registerReceiver(..., RECEIVER_NOT_EXPORTED)`, porque desde Android 7
-  los cambios de conexión ya no llegan a receptores declarados en el Manifest.
-- Respeta el ciclo de vida: un `DefaultLifecycleObserver` lo registra en `onStart` y lo quita en `onStop`, sin fugas de memoria.
-  La función de extensión `escucharWifi { }` lo reutiliza en `MainActivity` y `PedidosActivity` (DRY).
-- El `IntentFilter` escucha `CONNECTIVITY_ACTION` y `WIFI_STATE_CHANGED_ACTION`. El receptor toma el estado inicial
-  al registrarse y avisa **solo cuando hay un cambio real**: *"Sin Wi-Fi: la app sigue funcionando con los datos locales"*
-  o *"Conectado a Wi-Fi: datos actualizados"*. En Inicio, la reconexión también recarga el resumen.
+- Se registra **en código** (`RECEIVER_NOT_EXPORTED`), porque desde Android 7 los cambios de conexión no llegan a receptores del Manifest.
+- Un `DefaultLifecycleObserver` lo registra en `onStart` y lo quita en `onStop`, sin fugas de memoria. La extensión `escucharWifi { }` lo reutiliza en dos Activities.
+- Escucha `CONNECTIVITY_ACTION` y `WIFI_STATE_CHANGED_ACTION`, toma el estado inicial al registrarse y avisa **solo ante un cambio real**.
 
-### Content Provider: `FileProvider` (exportar pedidos a CSV)
+### Content Provider: `FileProvider`
 
-1. `pedidosACsv()` (módulo `:data`) arma el CSV: una fila por pedido, separador `;` (Excel en español usa la coma
-   para los decimales), y los campos con `;` o comillas van entre comillas.
-2. `ExportadorPedidos.generarArchivo()` lo escribe en `cache/exportaciones/pedidos.csv`, con BOM para que Excel
-   muestre bien las tildes, y obtiene una URI `content://com.miempresa.pizzeriaapp.archivos/...` en vez de la ruta real.
-3. `ExportadorPedidos.compartir()` lo envía con `ACTION_SEND` y el selector de apps.
-
-**Permisos del provider:**
-
-| Configuración | Efecto |
-|---|---|
-| `android:exported="false"` | Ninguna app puede leer el provider por su cuenta. |
-| `android:grantUriPermissions="true"` + `FLAG_GRANT_READ_URI_PERMISSION` | Solo la app elegida en el selector recibe permiso **temporal**, de **solo lectura** y **solo para ese archivo**. |
-| `rutas_exportacion.xml` → `cache-path` `exportaciones/` | Solo se pueden compartir archivos de esa carpeta. |
-
-Comprobación: leer la URI desde fuera de la app (`adb shell content read --uri ...`) devuelve
-`SecurityException: Permission Denial`.
-
-## Intents implícitos e intent filter
-
-| Intent | Dirección | Detalle |
-|---|---|---|
-| **Compartir pedido** | Sale de la app | `ACTION_SEND` + `text/plain` con `EXTRA_SUBJECT` y `EXTRA_TEXT`. No se indica la app de destino: Android muestra las que pueden recibir texto (Mensajes, Gmail, Drive, Quick Share…). El texto incluye el enlace `pizzeriaapp://pedido/N`. |
-| **Exportar CSV** | Sale de la app | `ACTION_SEND` + `text/csv` con `EXTRA_STREAM` (URI del Content Provider). |
-| **Enlace `pizzeriaapp://pedido/N`** | Entra a la app | Intent filter de `PedidosActivity` con `VIEW`, `DEFAULT`, `BROWSABLE` y `<data scheme="pizzeriaapp" host="pedido">`. La Activity pasa a `exported="true"` para recibirlo. |
-
-Al abrir el enlace, `idPedidoDelEnlace()` valida el esquema, el host y el número (`toIntOrNull()`). El listado baja
-hasta ese pedido y lo marca con un borde de color. Si el pedido no existe (por ejemplo, `pizzeriaapp://pedido/99`),
-muestra *"Error: no existe el pedido N° 99."* en vez de fallar. Un enlace mal formado se ignora.
-
-## Interfaz de usuario
-
-- **Pantalla principal:** logo vectorial (`logo_pizzeria.xml`), resumen (clientes, pedidos, último cliente), accesos que
-  abren las otras Activities y últimos pedidos. En horizontal se reorganiza en **dos columnas**.
-- **Validación en tiempo real:**
-    - *Registrar cliente:* cada campo se valida mientras se escribe. Muestra ⚠ y el mensaje en rojo si el dato no es válido, o ✓ si es correcto. Un campo vacío no se marca en rojo al abrir. El botón **Guardar** se activa solo cuando los 4 datos son válidos.
-    - *Nuevo pedido:* el botón **Crear pedido** se activa cuando hay un cliente y al menos un producto. El texto de ayuda indica qué falta. Las notas tienen un contador y un máximo de 100 caracteres.
-    - Las reglas son funciones puras en `:utils` (`validarNombre`, `validarTelefono`, …). El repositorio **sigue validando** como respaldo, y además revisa lo que la pantalla no puede saber, como un correo ya registrado.
-- **Gestión de pedidos:** avanzar estado, **cancelar** (solo antes de salir a reparto), compartir y exportar. Cada botón aparece solo si la acción es posible en el estado actual.
-- **Responsividad:** los formularios se centran con un ancho máximo de 600 dp en horizontal o en tablet. El estado se conserva al girar (`rememberSaveable` y ViewModels).
+1. `pedidosACsv()` arma el CSV con separador `;` (Excel en español usa la coma para decimales).
+2. `generarArchivo()` lo escribe en `cache/exportaciones/pedidos.csv` (con BOM para las tildes) y obtiene una URI `content://` en vez de la ruta real.
+3. `compartir()` lo envía con `ACTION_SEND` y el selector de apps.
 
 ## Configuración y permisos (`AndroidManifest.xml`)
 
 | Elemento | Para qué |
 |---|---|
-| `POST_NOTIFICATIONS` | Mostrar las notificaciones del Service (Android 13+, se pide en tiempo de ejecución). |
-| `FOREGROUND_SERVICE` + `FOREGROUND_SERVICE_DATA_SYNC` | Ejecutar `ServicioEntrega` en primer plano. Desde Android 14 es obligatorio declarar el tipo. |
-| `ACCESS_NETWORK_STATE` | Consultar el estado de la red desde `ReceptorWifi` (permiso normal, sin diálogo). |
-| `<service android:foregroundServiceType="dataSync" exported="false">` | Solo esta app puede iniciar el servicio. |
-| `<provider FileProvider exported="false" grantUriPermissions="true">` | Content Provider protegido con permisos temporales por URI. |
-| `PedidosActivity exported="true"` + `<intent-filter>` | Recibir el enlace `pizzeriaapp://pedido/N`. Las demás Activities secundarias quedan `exported="false"`. |
+| `POST_NOTIFICATIONS` | Notificaciones del Service (Android 13+, se pide en tiempo de ejecución). |
+| `FOREGROUND_SERVICE` + `FOREGROUND_SERVICE_DATA_SYNC` | Servicio en primer plano (el tipo es obligatorio desde Android 14). |
+| `ACCESS_NETWORK_STATE` | Consultar la red desde `ReceptorWifi` (permiso normal). |
+| `<service exported="false">` | Solo esta app puede iniciar el servicio. |
+| `<provider exported="false">` | Ninguna app puede leer el provider por su cuenta. |
+| `grantUriPermissions="true"` + `FLAG_GRANT_READ_URI_PERMISSION` | Solo la app elegida recibe permiso **temporal**, de **solo lectura** y **solo para ese archivo**. |
+| `rutas_exportacion.xml` (`cache-path exportaciones/`) | Solo se comparten archivos de esa carpeta. |
+| `PedidosActivity exported="true"` + `<intent-filter>` | Recibir el enlace `pizzeriaapp://pedido/N`. `RepartidoresActivity` queda `exported="false"`. |
+
+## Interfaz de usuario
+
+- **Pantalla principal:** logo vectorial, resumen (clientes, pedidos, último cliente), accesos a las Activities y últimos pedidos, en horizontal, **dos columnas**.
+- **Registrar cliente:** cada campo se valida mientras se escribe. **Guardar** se activa solo con los 4 datos válidos.
+- **Nuevo pedido:** **Crear pedido** se activa con un cliente y al menos un producto, el texto de ayuda indica qué falta. Notas con máximo de 100 caracteres.
+- Las reglas son funciones puras en `:utils`. El repositorio **sigue validando** como respaldo y revisa lo que la pantalla no sabe (correo ya registrado).
+- **Pedidos:** avanzar, cancelar, compartir y exportar, cada botón aparece solo si la acción es posible.
+- **Responsividad:** formularios centrados con ancho máximo de 600 dp, el estado se conserva al girar (`rememberSaveable` y ViewModels).
 
 ## Mejoras según la retroalimentación de la semana 7
 
-> Retroalimentación: revisar cómo responde la aplicación ante **errores inesperados de acceso a datos** y ampliar las pruebas a la **interfaz de usuario**.
+> Revisar cómo responde la app ante **errores inesperados de acceso a datos** y ampliar las pruebas a la **interfaz de usuario**.
 
-**1. Errores en las lecturas de datos.** Las escrituras ya devolvían `Resultado`, pero las lecturas devolvían la lista
-directamente. Con una API o una base de datos, un fallo habría cerrado la app o dejado el indicador de carga girando.
-
-| Capa | Cambio |
-|---|---|
-| `:utils` — `Resultado.kt` | `ejecutarSeguro` convierte cualquier excepción inesperada en `Resultado.Error` con un mensaje amigable. Relanza `CancellationException` para no interferir con la cancelación de corrutinas. |
-| `:data` — interfaces e implementaciones | Las lecturas devuelven `Resultado<List<…>>` y se envuelven en `ejecutarSeguro`. |
-| `:app` — ViewModels y vistas | Ante un error se apaga la carga, la lista queda vacía y se muestra el mensaje con `MensajeEstado`. |
-
-**2. Pruebas de interfaz.** Se agregaron pruebas instrumentadas con **Compose UI Test** (`createComposeRule`) para el
-formulario de registro y la lista de pedidos, y una prueba de integración del Content Provider en el dispositivo.
+1. **Errores en las lecturas:** ahora devuelven `Resultado<List<…>>` envuelto en `ejecutarSeguro`, que convierte cualquier excepción en `Resultado.Error` (y relanza `CancellationException`). Ante un error, la carga se apaga y se muestra el mensaje con `MensajeEstado`.
+2. **Pruebas de interfaz:** pruebas instrumentadas con Compose UI Test para el registro y la lista de pedidos, y una prueba de integración del Content Provider.
 
 ## Estructura del proyecto
 
 ```
 :app   com.miempresa.pizzeriaapp
-        ├─ MainActivity.kt            Inicio, Clientes, Productos (+ permiso de notificaciones y Wi-Fi)
-        ├─ PedidosActivity.kt         Pedidos y Nuevo pedido (+ intent filter, Service, exportar, compartir)
-        ├─ RepartidoresActivity.kt    Seguimiento de repartos
+        ├─ MainActivity.kt / PedidosActivity.kt / RepartidoresActivity.kt
         ├─ Navegacion.kt              Intents explícitos e implícitos, lectura del enlace
         ├─ componentes/               ServicioEntrega, ReceptorWifi, ExportadorPedidos, Notificaciones
-        ├─ view/                      Pantallas (Composables) y menú           → View
-        ├─ viewmodel/                 Main, Registro, Consulta y Repartidores  → ViewModel
+        ├─ view/                      Pantallas (Composables)            → View
+        ├─ viewmodel/                 Main, Registro, Consulta, Repartidores → ViewModel
         ├─ Dependencias.kt            Repositorios compartidos
-        └─ res/                       drawable (logo, ícono de notificación), xml (rutas_exportacion)
-        test/…                        Pruebas unitarias (modelo, negocio, util, viewmodel)
-        androidTest/…                 Pruebas de UI con Compose e integración
-:data  com.miempresa.pizzeriaapp
-        ├─ modelo/                    Cliente, Pedido, Producto, Repartidor, Catalogo
-        ├─ negocio/                   Operaciones, ExportacionCsv, TextoPedido
-        └─ repositorio/               Interfaces + implementaciones Local + DatosDeEjemplo
-:utils com.miempresa.pizzeriaapp.util
-                                      Validaciones, Formato, Resultado
+        test/ · androidTest/          Pruebas unitarias · UI e integración
+:data  modelo/ · negocio/ · repositorio/   (interfaces + implementaciones Local)
+:utils Validaciones, Formato, Resultado
 ```
 
-Dependencias entre módulos: `:app → :data, :utils` y `:data → :utils`. Los módulos `:data` y `:utils` no dependen de Android.
-Los datos se mantienen **en memoria**: se reinician al cerrar la app.
+`:app → :data, :utils` y `:data → :utils`. `:data` y `:utils` no dependen de Android. Los datos están **en memoria** y se reinician al cerrar la app.
 
 ## Pruebas automatizadas
 
-### Unitarias (sin emulador)
+**Unitarias** (`.\gradlew :app:testDebugUnitTest`): **37 de 37 (100 %)**.
 
-```powershell
-.\gradlew :app:testDebugUnitTest
-```
-Reporte: `app/build/reports/tests/testDebugUnitTest/index.html`. **Resultado: 37 pruebas, 0 fallas (100 %).**
-
-| Clase | Qué verifica | Pruebas |
+| Clase | Qué verifica | N° |
 |---|---|---|
-| `ValidacionesTest` *(nueva)* | Mensajes de la validación en tiempo real: vacío, formato inválido y datos válidos (tildes, teléfono con o sin formato). | 7 |
-| `PedidoTest` *(nueva)* | Cancelar en preparación; no cancelar en camino; Cancelado y Entregado son estados finales; no salir a reparto sin repartidor. | 5 |
-| `ExportacionTest` *(nueva)* | Cabecera y filas del CSV; campos con `;` entre comillas; texto para compartir con total y enlace. | 4 |
-| `ConsultaViewModelTest` | Lo anterior + salir a reparto avisa para iniciar el Service (y pasar a Listo no); cancelar pedido y error al cancelar uno en camino. | 8 |
-| `MainViewModelTest` | Carga del resumen, título durante la carga, botón atrás y error de lectura. | 4 |
-| `RegistroViewModelTest` | Registro exitoso o con error, totales en vivo y error al cargar el formulario. | 4 |
-| `IntegracionTest` | Los ViewModels con los repositorios reales compartidos. | 3 |
+| `ValidacionesTest` *(nueva)* | Validación en tiempo real: vacío, formato inválido y datos válidos. | 7 |
+| `PedidoTest` *(nueva)* | Cancelación según estado, estados finales y reparto sin repartidor. | 5 |
+| `ExportacionTest` *(nueva)* | Filas del CSV, campos con `;` y texto para compartir. | 4 |
+| `ConsultaViewModelTest` | Avanzar y cancelar pedidos, salir a reparto avisa para iniciar el Service. | 8 |
+| `MainViewModelTest` | Resumen, título durante la carga, botón atrás y error de lectura. | 4 |
+| `RegistroViewModelTest` | Registro, totales en vivo y error al cargar. | 4 |
+| `IntegracionTest` | ViewModels con los repositorios reales compartidos. | 3 |
 | `ResultadoTest` | Errores inesperados y cancelación de corrutinas. | 2 |
 
-### Instrumentadas (emulador)
+**Instrumentadas** (`.\gradlew :app:connectedDebugAndroidTest`): **8 de 8 (100 %)**.
 
-```powershell
-.\gradlew :app:connectedDebugAndroidTest
-```
-Reporte: `app/build/reports/androidTests/connected/debug/index.html`. **Resultado: 8 pruebas, 0 fallas (100 %).**
-
-| Clase | Tipo | Qué verifica | Pruebas |
-|---|---|---|---|
-| `PantallaRegistroClienteTest` | UI (Compose) | El botón Guardar empieza desactivado; un teléfono incompleto muestra el error mientras se escribe; con datos válidos el botón se activa y envía los datos. | 3 |
-| `PantallaPedidosTest` | UI (Compose) | Un pedido en preparación muestra Cancelar y Avanzar; uno entregado no; el botón Compartir entrega el pedido correcto. | 3 |
-| `ExportadorPedidosTest` | Integración | El CSV generado se lee a través de la URI `content://` del FileProvider con el `ContentResolver`. | 1 |
-| `ExampleInstrumentedTest` | Instrumentada | Contexto y paquete de la app. | 1 |
+| Clase | Qué verifica | N° |
+|---|---|---|
+| `PantallaRegistroClienteTest` (UI) | Guardar desactivado al inicio, error en vivo y envío con datos válidos. | 3 |
+| `PantallaPedidosTest` (UI) | Botones según el estado y Compartir con el pedido correcto. | 3 |
+| `ExportadorPedidosTest` (integración) | El CSV se lee por la URI `content://` con el `ContentResolver`. | 1 |
+| `ExampleInstrumentedTest` | Contexto y paquete de la app. | 1 |
 
 ## Pruebas manuales
 
-Dispositivo: emulador **Medium Phone API 37.0** (Android 17). Para los comandos `adb`, si PowerShell no lo reconoce:
-`Set-Alias adb "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"`.
+Emulador **Medium Phone API 37.0**. Todas resultaron ✅. (Si PowerShell no reconoce `adb`: `Set-Alias adb "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"`.)
 
-| # | Prueba | Resultado esperado | Resultado |
-|---|---|---|---|
-| 1 | Abrir la app (primera vez) | Diálogo de permiso de notificaciones; luego Inicio con logo, resumen y accesos | ✅ |
-| 2 | Girar el teléfono en Inicio | El contenido pasa a dos columnas y vuelve a una en vertical | ✅ |
-| 3 | Inicio → Pedidos / Repartidores | Se abren `PedidosActivity` y `RepartidoresActivity`; la flecha atrás vuelve a Inicio | ✅ |
-| 4 | Menú de Pedidos → Clientes | Vuelve a `MainActivity` directo en Clientes, sin duplicarla | ✅ |
-| 5 | Cancelar un pedido en preparación | Pasa a "Cancelado" y sus botones desaparecen | ✅ |
-| 6 | Avanzar un pedido a "En camino" | Se asigna un repartidor y aparece la notificación "Pedido N° X va en camino" | ✅ |
-| 7 | Minimizar la app y esperar 15 s | La notificación cambia a "llegó a destino" y el servicio se detiene | ✅ |
-| 8 | Apagar y encender el Wi-Fi | Mensajes "Sin Wi-Fi…" y "Conectado a Wi-Fi…"; en Inicio se recarga el resumen | ✅ |
-| 9 | Pedidos → Exportar CSV | Selector con `pedidos.csv`; `adb shell run-as … cat` muestra el contenido | ✅ |
-| 10 | Leer la URI del provider con `adb shell content read` | `SecurityException: Permission Denial` | ✅ |
-| 11 | Compartir un pedido | Selector con el texto del pedido y el enlace `pizzeriaapp://pedido/N` | ✅ |
-| 12 | `adb shell am start -W -a android.intent.action.VIEW -d "pizzeriaapp://pedido/2" com.miempresa.pizzeriaapp` | Se abre `PedidosActivity` con el pedido N° 2 destacado | ✅ |
-| 13 | El mismo comando con `pedido/99` | Mensaje "Error: no existe el pedido N° 99." | ✅ |
-| 14 | Escribir datos inválidos y válidos en Registrar cliente | ⚠ y mensaje en rojo mientras se escribe, ✓ al corregir; Guardar se activa con los 4 datos válidos | ✅ |
-| 15 | Nuevo pedido sin cliente o sin productos | Botón desactivado y texto que indica qué falta | ✅ |
-| 16 | Girar el teléfono en los formularios | Formulario centrado con ancho máximo; lo escrito se mantiene | ✅ |
-
-### Ajustes realizados a partir de las pruebas
-
-| Prueba | Problema detectado | Ajuste |
+| # | Prueba | Resultado esperado |
 |---|---|---|
-| 8 | Al apagar y encender el Wi-Fi no aparecía ningún mensaje. | El receptor revisaba solo la red activa (que sigue siendo la móvil unos segundos mientras el Wi-Fi se valida) y dependía de un aviso inicial que no siempre llega. Ahora revisa si hay **alguna** red Wi-Fi conectada, toma el estado inicial al registrarse y escucha también `WIFI_STATE_CHANGED_ACTION`. |
-| 9 | El botón Exportar CSV no hacía nada. | La Activity no le entregaba la acción a `AppPedidos`, que usaba su valor por defecto vacío. Se conectó `alExportar` en `onCreate`. |
+| 1 | Abrir la app por primera vez | Permiso de notificaciones, Inicio con logo, resumen y accesos |
+| 2 | Girar en Inicio | Dos columnas en horizontal, una en vertical |
+| 3 | Inicio → Pedidos / Repartidores | Se abren sus Activities, la flecha vuelve a Inicio |
+| 4 | Menú de Pedidos → Clientes | Vuelve a `MainActivity` en Clientes, sin duplicarla |
+| 5 | Cancelar un pedido en preparación | Pasa a "Cancelado" y sus botones desaparecen |
+| 6 | Avanzar a "En camino" | Se asigna repartidor y aparece "va en camino" |
+| 7 | Minimizar y esperar 15 s | Cambia a "llegó a destino" y el servicio se detiene |
+| 8 | Apagar y encender el Wi-Fi | Mensajes de desconexión y conexión, se recarga el resumen |
+| 9 | Exportar CSV | Selector con `pedidos.csv`, `adb shell run-as … cat` muestra el contenido |
+| 10 | `adb shell content read` sobre la URI | `SecurityException: Permission Denial` |
+| 11 | Compartir un pedido | Selector con el texto y el enlace del pedido |
+| 12 | `adb shell am start -W -a android.intent.action.VIEW -d "pizzeriaapp://pedido/2" com.miempresa.pizzeriaapp` | `PedidosActivity` con el pedido N° 2 destacado |
+| 13 | El mismo comando con `pedido/99` | "Error: no existe el pedido N° 99." |
+| 14 | Datos inválidos y válidos en Registrar cliente | Mensajes en vivo para corregir, Guardar se activa con todo válido |
+| 15 | Nuevo pedido sin cliente o sin productos | Botón desactivado y texto de qué falta |
+| 16 | Girar en los formularios | Centrado con ancho máximo, lo escrito se mantiene |
+
+**Ajustes a partir de las pruebas:**
+- **Prueba 8:** no aparecían mensajes porque el receptor revisaba solo la red activa (sigue siendo la móvil mientras el Wi-Fi se valida). Ahora revisa si hay **alguna** red Wi-Fi, toma el estado inicial y escucha también `WIFI_STATE_CHANGED_ACTION`.
+- **Prueba 9:** Exportar CSV no hacía nada porque `alExportar` no estaba conectado en `onCreate`. Se corrigió.
 
 ## Evidencias
 
-Las capturas de pantalla son del emulador **Medium Phone API 37.0**. Las de consola son de la terminal de Android Studio.
+Capturas del emulador **Medium Phone API 37.0** y de la terminal de Android Studio.
 
 ### 1. Activities e intents explícitos
 
@@ -303,7 +227,7 @@ Las capturas de pantalla son del emulador **Medium Phone API 37.0**. Las de cons
 |:---:|
 | <img src="Evidencias/Semana%208/05.%20Intents%20implicitos/Compartir%20pedido.png" width="220"> |
 
-**Enlace externo `pizzeriaapp://pedido/N`**: con `pedido/2` y con `pedido/99`, Android resuelve el intent filter y abre `PedidosActivity` (`Activity: com.miempresa.pizzeriaapp/.PedidosActivity`). Dentro de la app, el pedido 2 aparece destacado y para el 99 se muestra "Error: no existe el pedido N° 99."
+**Enlace externo:** con `pedido/2` y `pedido/99`, Android resuelve el intent filter y abre `PedidosActivity`, el pedido 2 aparece destacado y para el 99 se muestra el error.
 
 <img src="Evidencias/Semana%208/05.%20Intents%20implicitos/Enlace%20Pedidos.png" width="900">
 
@@ -331,6 +255,6 @@ Las capturas de pantalla son del emulador **Medium Phone API 37.0**. Las de cons
 
 - Semana 4: tag `semana-4`
 - Semana 5: tag `semana-5`
-- Semana 6: tag `semana-6` (animaciones, menú desplegable e indicadores de progreso; evidencias en `Evidencias/Semana 6`)
-- Semana 7: tag `semana-7` (reestructuración MVVM con SOLID y KISS; evidencias en `Evidencias/Semana 7`)
-- Semana 8: tag `semana-8` (Activities, componentes de Android, intents y pruebas de UI; evidencias en `Evidencias/Semana 8`)
+- Semana 6: tag `semana-6` (animaciones, menú desplegable e indicadores de progreso, evidencias en `Evidencias/Semana 6`)
+- Semana 7: tag `semana-7` (reestructuración MVVM con SOLID y KISS, evidencias en `Evidencias/Semana 7`)
+- Semana 8: tag `semana-8` (Activities, componentes de Android, intents y pruebas de UI, evidencias en `Evidencias/Semana 8`)
