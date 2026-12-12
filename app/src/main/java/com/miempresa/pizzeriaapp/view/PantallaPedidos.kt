@@ -20,19 +20,44 @@ import com.miempresa.pizzeriaapp.negocio.EstadisticasVentas
 import com.miempresa.pizzeriaapp.negocio.calcularEstadisticas
 import com.miempresa.pizzeriaapp.ui.theme.PizzeriaAppTheme
 import com.miempresa.pizzeriaapp.util.formatearPrecio
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 
-// Lista de pedidos con estadísticas y botón para avanzar su estado.
+// Lista de pedidos con estadísticas y botones para avanzar, cancelar y compartir.
 @Composable
 fun PantallaPedidos(
     pedidos: List<Pedido>,
     estadisticas: EstadisticasVentas?,
     mensaje: String?,
     alAvanzarEstado: (Pedido) -> Unit,
+    alCancelar: (Pedido) -> Unit,
+    alCompartir: (Pedido) -> Unit = {},
+    idDestacado: Int? = null,
     modifier: Modifier = Modifier
 ) {
+    val estadoLista = rememberLazyListState()
+    var yaSeDesplazo by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(pedidos) {
+        val posicion = pedidos.indexOfFirst { it.id == idDestacado }
+        if (!yaSeDesplazo && posicion >= 0) {
+            val antes = (if (estadisticas != null) 1 else 0) + (if (mensaje != null) 1 else 0)
+            estadoLista.animateScrollToItem(antes + posicion)
+            yaSeDesplazo = true
+        }
+    }
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        state = estadoLista,
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Las estadísticas llegan calculadas desde ConsultaViewModel.
@@ -48,7 +73,10 @@ fun PantallaPedidos(
             TarjetaPedido(
                 pedido = pedido,
                 estado = pedido.estado,
-                alAvanzarEstado = { alAvanzarEstado(pedido) }
+                destacado = pedido.id == idDestacado,
+                alAvanzarEstado = { alAvanzarEstado(pedido) },
+                alCancelar = { alCancelar(pedido) },
+                alCompartir = { alCompartir(pedido) }
             )
         }
     }
@@ -59,9 +87,17 @@ fun PantallaPedidos(
 fun TarjetaPedido(
     pedido: Pedido,
     estado: EstadoPedido = pedido.estado,
-    alAvanzarEstado: (() -> Unit)? = null
+    destacado: Boolean = false,
+    alAvanzarEstado: (() -> Unit)? = null,
+    alCancelar: (() -> Unit)? = null,
+    alCompartir: (() -> Unit)? = null
 ) {
-    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+    OutlinedCard(
+        modifier = Modifier.fillMaxWidth(),
+        // El pedido abierto desde un enlace se marca con un borde más grueso y de color.
+        border = if (destacado) BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+        else CardDefaults.outlinedCardBorder()
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -72,15 +108,34 @@ fun TarjetaPedido(
             Text(pedido.resumenProductos(), style = MaterialTheme.typography.bodySmall)
             pedido.notas?.let { Text("Notas: $it", style = MaterialTheme.typography.bodySmall) }
             Text("Estado: ${estado.etiqueta}")
+            pedido.repartidor?.let { Text("Repartidor: ${it.nombre} (${it.vehiculo})") }
             Text("Total: ${formatearPrecio(pedido.calcularTotal())}")
 
-            // El botón solo aparece si el pedido tiene un estado siguiente.
-            // Un pedido entregado queda en "Entregado" de forma permanente.
+            // Cada botón aparece solo si la acción es posible en el estado actual.
             val siguiente = estado.siguiente
-            if (alAvanzarEstado != null && siguiente != null) {
+            val mostrarCancelar = alCancelar != null && estado.sePuedeCancelar
+            val mostrarAvanzar = alAvanzarEstado != null && siguiente != null
+
+            if (alCompartir != null || mostrarCancelar || mostrarAvanzar) {
                 Spacer(Modifier.height(6.dp))
-                FilledTonalButton(onClick = alAvanzarEstado, modifier = Modifier.align(Alignment.End)) {
-                    Text("Pasar a ${siguiente.etiqueta}")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Compartir siempre está disponible, en cualquier estado.
+                    if (alCompartir != null) {
+                        IconButton(onClick = alCompartir) {
+                            Icon(Icons.Default.Share, contentDescription = "Compartir pedido")
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    if (alCancelar != null && estado.sePuedeCancelar) {
+                        OutlinedButton(onClick = alCancelar) { Text("Cancelar") }
+                    }
+                    if (alAvanzarEstado != null && siguiente != null) {
+                        FilledTonalButton(onClick = alAvanzarEstado) { Text("Pasar a ${siguiente.etiqueta}") }
+                    }
                 }
             }
         }
@@ -186,7 +241,8 @@ fun PantallaPedidosPreview() {
             pedidos = pedidos,
             estadisticas = calcularEstadisticas(pedidos),
             mensaje = null,
-            alAvanzarEstado = {}
+            alAvanzarEstado = {},
+            alCancelar = {}
         )
     }
 }

@@ -17,7 +17,11 @@ import com.miempresa.pizzeriaapp.util.formatearPrecio
 
 // Catálogo agrupado por categoría (Pizzas, Bebidas, Ingredientes, Combos).
 @Composable
-fun PantallaProductos(catalogo: List<Producto>, modifier: Modifier = Modifier) {
+fun PantallaProductos(
+    catalogo: List<Producto>,
+    mensaje: String?,
+    modifier: Modifier = Modifier
+) {
     val porCategoria = catalogo.groupBy { it.categoria }
 
     LazyColumn(
@@ -25,9 +29,10 @@ fun PantallaProductos(catalogo: List<Producto>, modifier: Modifier = Modifier) {
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        mensaje?.let { item { MensajeEstado(it) } }
+
         porCategoria.forEach { (categoria, productos) ->
             item {
-                // "pizza" → "Pizzas"
                 Text(
                     categoria.etiqueta.replaceFirstChar { it.uppercase() } + "s",
                     style = MaterialTheme.typography.titleMedium,
@@ -65,6 +70,17 @@ fun TarjetaProducto(producto: Producto) {
 @Composable
 fun PantallaProductosPreview() {
     PizzeriaAppTheme {
-        PantallaProductos(catalogo = crearCatalogo())
+        PantallaProductos(catalogo = crearCatalogo(), mensaje = null)
+    }
+}
+
+@Preview(showBackground = true, name = "Productos con error")
+@Composable
+fun PantallaProductosErrorPreview() {
+    PizzeriaAppTheme {
+        PantallaProductos(
+            catalogo = emptyList(),
+            mensaje = "Error: No se pudo completar la operación. Intenta nuevamente."
+        )
     }
 }

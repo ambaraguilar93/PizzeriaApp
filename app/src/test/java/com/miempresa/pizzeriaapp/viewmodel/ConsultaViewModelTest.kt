@@ -12,6 +12,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import com.miempresa.pizzeriaapp.modelo.Pedido
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ConsultaViewModelTest {
@@ -28,7 +29,6 @@ class ConsultaViewModelTest {
         ProductoRepositorioFalso(latencia)
     )
 
-    // El indicador debe durar lo que tarda la carga real.
     @Test
     fun cargarPedidos_elIndicadorDuraLoQueTardaElRepositorio() = runTest {
         val viewModel = crearViewModel(latencia = 2_000)
@@ -70,4 +70,86 @@ class ConsultaViewModelTest {
         assertEquals("Pedido N° 1 pasó a 'Listo'.", estado.mensaje)
         assertFalse(estado.procesando)
     }
+
+    @Test
+    fun cargarCatalogo_siFallaQuedaVacioYMuestraElError() = runTest {
+        val productos = ProductoRepositorioFalso().apply { errorAlLeer = "Sin conexión." }
+        val viewModel =
+            ConsultaViewModel(ClienteRepositorioFalso(), PedidoRepositorioFalso(), productos)
+
+        viewModel.cargarCatalogo()
+        advanceUntilIdle()
+
+        val estado = viewModel.estado.value!!
+        assertFalse(estado.cargando)
+        assertTrue(estado.catalogo.isEmpty())
+        assertEquals("Error: Sin conexión.", estado.mensaje)
+    }
+
+    @Test
+    fun avanzarEstado_aEnCaminoAvisaQueSalioAReparto() = runTest {
+        val pedido = Pedido(1, CLIENTE_PRUEBA, listOf(CATALOGO_PRUEBA[0]), estadoInicial = EstadoPedido.LISTO)
+        val viewModel = ConsultaViewModel(
+            ClienteRepositorioFalso(),
+            PedidoRepositorioFalso(pedidosIniciales = listOf(pedido)),
+            ProductoRepositorioFalso()
+        )
+        viewModel.cargarPedidos()
+        advanceUntilIdle()
+        val avisados = mutableListOf<Pedido>()
+
+        viewModel.avanzarEstado(pedido) { avisados.add(it) }
+        advanceUntilIdle()
+
+        assertEquals(listOf(pedido), avisados)
+        assertEquals(EstadoPedido.EN_CAMINO, viewModel.estado.value!!.pedidos.first().estado)
+    }
+
+    // Pasar a "Listo" no inicia el reparto.
+    @Test
+    fun avanzarEstado_aListoNoAvisaReparto() = runTest {
+        val viewModel = crearViewModel()
+        viewModel.cargarPedidos()
+        advanceUntilIdle()
+        val avisados = mutableListOf<Pedido>()
+
+        viewModel.avanzarEstado(viewModel.estado.value!!.pedidos.first()) { avisados.add(it) }
+        advanceUntilIdle()
+
+        assertTrue(avisados.isEmpty())
+    }
+
+    @Test
+    fun cancelarPedido_enPreparacionQuedaCancelado() = runTest {
+        val viewModel = crearViewModel()
+        viewModel.cargarPedidos()
+        advanceUntilIdle()
+
+        viewModel.cancelarPedido(viewModel.estado.value!!.pedidos.first())
+        advanceUntilIdle()
+
+        val estado = viewModel.estado.value!!
+        assertEquals(EstadoPedido.CANCELADO, estado.pedidos.first().estado)
+        assertEquals("Pedido N° 1 cancelado.", estado.mensaje)
+    }
+
+    @Test
+    fun cancelarPedido_enCaminoMuestraError() = runTest {
+        val pedido = Pedido(1, CLIENTE_PRUEBA, listOf(CATALOGO_PRUEBA[0]), estadoInicial = EstadoPedido.EN_CAMINO)
+        val viewModel = ConsultaViewModel(
+            ClienteRepositorioFalso(),
+            PedidoRepositorioFalso(pedidosIniciales = listOf(pedido)),
+            ProductoRepositorioFalso()
+        )
+        viewModel.cargarPedidos()
+        advanceUntilIdle()
+
+        viewModel.cancelarPedido(pedido)
+        advanceUntilIdle()
+
+        val estado = viewModel.estado.value!!
+        assertEquals(EstadoPedido.EN_CAMINO, estado.pedidos.first().estado)
+        assertEquals("Error: El pedido N° 1 está 'En camino' y ya no se puede cancelar.", estado.mensaje)
+    }
 }
+

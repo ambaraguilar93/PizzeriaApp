@@ -15,7 +15,7 @@ import com.miempresa.pizzeriaapp.repositorio.ProductoRepositorio
 import com.miempresa.pizzeriaapp.util.Resultado
 import kotlinx.coroutines.launch
 
-// Estado de los formularios: Registrar cliente y Nuevo pedido.
+// Estado de los formularios (Registrar cliente y Nuevo pedido).
 data class EstadoRegistro(
     val cargando: Boolean = false,
     val guardando: Boolean = false,
@@ -48,7 +48,18 @@ class RegistroViewModel(
         viewModelScope.launch {
             val clientes = clienteRepositorio.obtenerClientes()
             val catalogo = productoRepositorio.obtenerCatalogo()
-            _estado.value = estadoActual.copy(cargando = false, clientes = clientes, catalogo = catalogo)
+
+            _estado.value = if (clientes is Resultado.Exito && catalogo is Resultado.Exito) {
+                estadoActual.copy(cargando = false, clientes = clientes.valor, catalogo = catalogo.valor)
+            } else {
+                val error = (clientes as? Resultado.Error) ?: (catalogo as? Resultado.Error)
+                estadoActual.copy(
+                    cargando = false,
+                    clientes = emptyList(),
+                    catalogo = emptyList(),
+                    mensaje = "Error: ${error?.mensaje}"
+                )
+            }
         }
     }
 

@@ -20,7 +20,8 @@ class RegistroViewModelTest {
     val reglaCorrutinas = ReglaCorrutinas()
 
     private val clientes = ClienteRepositorioFalso()
-    private val viewModel = RegistroViewModel(clientes, PedidoRepositorioFalso(), ProductoRepositorioFalso())
+    private val productos = ProductoRepositorioFalso()
+    private val viewModel = RegistroViewModel(clientes, PedidoRepositorioFalso(), productos)
 
     @Test
     fun registrarCliente_siSaleBienAvisaConElMensaje() = runTest {
@@ -50,11 +51,22 @@ class RegistroViewModelTest {
     fun calcularTotalesPedido_aplicaDescuentoEIvaDelModelo() {
         val pepperoni = CATALOGO_PRUEBA[0]
 
-        // 4 pizzas = $38.000, más de 3 pizzas → 10 % de descuento, luego 19 % de IVA.
         val totales = viewModel.calcularTotalesPedido(mapOf(pepperoni to 4))
 
         assertEquals(38_000, totales.subtotal)
         assertEquals(3_800, totales.descuento)
         assertEquals(40_698, totales.total)
+    }
+
+    @Test
+    fun cargarFormularioPedido_siFallaElCatalogoMuestraElError() = runTest {
+        productos.errorAlLeer = "Sin conexión."
+
+        viewModel.cargarFormularioPedido()
+        advanceUntilIdle()
+
+        val estado = viewModel.estado.value!!
+        assertFalse(estado.cargando)
+        assertEquals("Error: Sin conexión.", estado.mensaje)
     }
 }

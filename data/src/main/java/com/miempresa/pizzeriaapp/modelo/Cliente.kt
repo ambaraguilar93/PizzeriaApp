@@ -13,11 +13,9 @@ class Cliente(
 
     fun tieneCorreoRegistrado(): Boolean = correo != CORREO_POR_DEFECTO
 
-    // Sirve cuando un cliente ya registrado pide que su pedido se envíe a una dirección distinta.
     fun conDireccion(nuevaDireccion: String): Cliente =
         if (nuevaDireccion == direccion) this else Cliente(nombre, nuevaDireccion, telefono, correo)
 
-    // Sirve cuando un cliente ya registrado ingresa un telefono diferente al registrado.
     fun conTelefono(nuevoTelefono: String): Cliente =
         if (nuevoTelefono == telefono) this else Cliente(nombre, direccion, nuevoTelefono, correo)
 

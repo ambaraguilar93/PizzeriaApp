@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Logo de PizzeriaApp: rebanada de pizza con pepperoni y albahaca. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="160dp"
+    android:height="160dp"
+    android:viewportWidth="200"
+    android:viewportHeight="200">
+    <!-- Fondo -->
+    <path
+        android:fillColor="#FFF3E0"
+        android:pathData="M5,100 a95,95 0 1,0 190,0 a95,95 0 1,0 -190,0" />
+    <!-- Queso -->
+    <path
+        android:fillColor="#FFC93C"
+        android:pathData="M48,66 Q100,50 152,66 L100,172 Z" />
+    <!-- Sombra del queso -->
+    <path
+        android:fillColor="#F4A720"
+        android:pathData="M100,172 L118,136 Q112,142 106,140 Q100,160 100,172 Z" />
+    <!-- Borde (masa) -->
+    <path
+        android:fillColor="#C8691C"
+        android:pathData="M42,58 Q100,36 158,58 Q160,68 152,72 Q100,54 48,72 Q40,68 42,58 Z" />
+    <!-- Brillo del borde -->
+    <path
+        android:fillColor="#E89A4C"
+        android:pathData="M60,56 Q100,44 140,56 Q100,48 60,58 Z" />
+    <!-- Pepperoni -->
+    <path
+        android:fillColor="#D7263D"
+        android:pathData="M74,88 a11,11 0 1,0 22,0 a11,11 0 1,0 -22,0" />
+    <!-- Pepperoni -->
+    <path
+        android:fillColor="#D7263D"
+        android:pathData="M108,94 a10,10 0 1,0 20,0 a10,10 0 1,0 -20,0" />
+    <!-- Pepperoni -->
+    <path
+        android:fillColor="#D7263D"
+        android:pathData="M91,124 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0" />
+    <!-- Detalle pepperoni -->
+    <path
+        android:fillColor="#A61B2E"
+        android:pathData="M80,86 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0" />
+    <!-- Detalle pepperoni -->
+    <path
+        android:fillColor="#A61B2E"
+        android:pathData="M114,92 a2.5,2.5 0 1,0 5,0 a2.5,2.5 0 1,0 -5,0" />
+    <!-- Albahaca -->
+    <path
+        android:fillColor="#2E9E4F"
+        android:pathData="M70,108 Q78,100 84,110 Q76,116 70,108 Z" />
+    <!-- Albahaca -->
+    <path
+        android:fillColor="#2E9E4F"
+        android:pathData="M122,114 Q130,108 134,118 Q126,122 122,114 Z" />
+</vector>

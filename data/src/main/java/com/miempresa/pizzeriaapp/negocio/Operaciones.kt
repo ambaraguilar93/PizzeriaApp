@@ -5,6 +5,7 @@ import com.miempresa.pizzeriaapp.modelo.CategoriaProducto
 import com.miempresa.pizzeriaapp.modelo.Producto
 import com.miempresa.pizzeriaapp.modelo.EstadoPedido
 import com.miempresa.pizzeriaapp.modelo.Pedido
+import com.miempresa.pizzeriaapp.modelo.Repartidor
 import kotlin.math.roundToInt
 
 
@@ -47,7 +48,7 @@ data class EstadisticasVentas(
     val ticketPromedio: Int,
     val pendientes: Int,
     val entregados: Int,
-    val unidadesPorProducto: List<Pair<String, Int>>,   // (producto, unidades), de mayor a menor
+    val unidadesPorProducto: List<Pair<String, Int>>,
     val unidadesTotales: Int
 ) {
     // El primero de la lista es el más vendido (si hay empate, el que se vendió primero).
@@ -55,9 +56,10 @@ data class EstadisticasVentas(
 }
 
 // Calcula las estadísticas a partir de los pedidos registrados.
-fun calcularEstadisticas(pedidos: List<Pedido>): EstadisticasVentas {
+fun calcularEstadisticas(todos: List<Pedido>): EstadisticasVentas {
+    val pedidos = todos.filter { it.estado != EstadoPedido.CANCELADO }
     val vendidos = pedidos.flatMap { it.productos }
-    val totalRecaudado = pedidos.sumOf { it.calcularTotal() }   // con descuentos e IVA
+    val totalRecaudado = pedidos.sumOf { it.calcularTotal() }
     val entregados = pedidos.count { it.estado == EstadoPedido.ENTREGADO }
 
     return EstadisticasVentas(
@@ -66,7 +68,6 @@ fun calcularEstadisticas(pedidos: List<Pedido>): EstadisticasVentas {
         ticketPromedio = if (pedidos.isEmpty()) 0 else totalRecaudado / pedidos.size,
         pendientes = pedidos.size - entregados,
         entregados = entregados,
-        // [Pepperoni, Pepperoni, Bebida] → [(Pepperoni, 2), (Bebida, 1)]
         unidadesPorProducto = vendidos
             .groupingBy { it.nombre }
             .eachCount()
@@ -75,3 +76,31 @@ fun calcularEstadisticas(pedidos: List<Pedido>): EstadisticasVentas {
         unidadesTotales = vendidos.size
     )
 }
+
+// Asigna el repartidor con menos pedidos en camino (si hay empate, el primero de la lista).
+fun elegirRepartidor(repartidores: List<Repartidor>, pedidos: List<Pedido>): Repartidor {
+    require(repartidores.isNotEmpty()) { "No hay repartidores disponibles." }
+    return repartidores.minBy { repartidor ->
+        pedidos.count { it.repartidor == repartidor && it.estado == EstadoPedido.EN_CAMINO }
+    }
+}
+
+// Seguimiento de un repartidor, pedidos que lleva ahora y cuántos ha entregado.
+data class ResumenReparto(
+    val repartidor: Repartidor,
+    val enCamino: List<Pedido>,
+    val entregados: Int
+) {
+    val disponible: Boolean get() = enCamino.isEmpty()
+}
+
+// Arma el seguimiento de cada repartidor a partir de los pedidos.
+fun resumirRepartos(repartidores: List<Repartidor>, pedidos: List<Pedido>): List<ResumenReparto> =
+    repartidores.map { repartidor ->
+        val suyos = pedidos.filter { it.repartidor == repartidor }
+        ResumenReparto(
+            repartidor = repartidor,
+            enCamino = suyos.filter { it.estado == EstadoPedido.EN_CAMINO },
+            entregados = suyos.count { it.estado == EstadoPedido.ENTREGADO }
+        )
+    }

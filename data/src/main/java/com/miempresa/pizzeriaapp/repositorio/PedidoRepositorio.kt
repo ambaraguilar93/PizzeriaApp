@@ -9,7 +9,7 @@ import com.miempresa.pizzeriaapp.util.Resultado
 interface PedidoRepositorio {
 
     // Devuelve todos los pedidos registrados.
-    suspend fun obtenerPedidos(): List<Pedido>
+    suspend fun obtenerPedidos(): Resultado<List<Pedido>>
 
     // Valida y crea un pedido.
     suspend fun crearPedido(
@@ -20,4 +20,7 @@ interface PedidoRepositorio {
 
     // Avanza el pedido al siguiente estado.
     suspend fun avanzarEstado(pedido: Pedido): Resultado<Pedido>
+
+    // Cancela un pedido que todavía no sale a reparto.
+    suspend fun cancelarPedido(pedido: Pedido): Resultado<Pedido>
 }

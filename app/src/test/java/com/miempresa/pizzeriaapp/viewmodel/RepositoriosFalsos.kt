@@ -1,8 +1,10 @@
 package com.miempresa.pizzeriaapp.viewmodel
 
 import com.miempresa.pizzeriaapp.modelo.Cliente
+import com.miempresa.pizzeriaapp.modelo.EstadoPedido
 import com.miempresa.pizzeriaapp.modelo.Pedido
 import com.miempresa.pizzeriaapp.modelo.Producto
+import com.miempresa.pizzeriaapp.modelo.Repartidor
 import com.miempresa.pizzeriaapp.modelo.crearCatalogo
 import com.miempresa.pizzeriaapp.negocio.expandirCantidades
 import com.miempresa.pizzeriaapp.repositorio.ClienteRepositorio
@@ -18,6 +20,8 @@ import kotlinx.coroutines.delay
 val CLIENTE_PRUEBA = Cliente("Camila Rojas", "Av. Providencia 1234", "+56 (987) 654-3210", "camila@correo.cl")
 val CATALOGO_PRUEBA = crearCatalogo()
 
+val REPARTIDOR_PRUEBA = Repartidor("Matías Soto", "+56 (955) 111-2222", "Moto")
+
 class ClienteRepositorioFalso(
     private val latencia: Long = 0L,
     clientesIniciales: List<Cliente> = listOf(CLIENTE_PRUEBA)
@@ -25,10 +29,12 @@ class ClienteRepositorioFalso(
 
     private val clientes = clientesIniciales.toMutableList()
     var errorAlRegistrar: String? = null
+    var errorAlLeer: String? = null
 
-    override suspend fun obtenerClientes(): List<Cliente> {
+    override suspend fun obtenerClientes(): Resultado<List<Cliente>> {
         delay(latencia)
-        return clientes.toList()
+        errorAlLeer?.let { return Resultado.Error(it) }
+        return Resultado.Exito(clientes.toList())
     }
 
     override suspend fun registrarCliente(
@@ -51,10 +57,12 @@ class PedidoRepositorioFalso(
 ) : PedidoRepositorio {
 
     private val pedidos = pedidosIniciales.toMutableList()
+    var errorAlLeer: String? = null
 
-    override suspend fun obtenerPedidos(): List<Pedido> {
+    override suspend fun obtenerPedidos(): Resultado<List<Pedido>> {
         delay(latencia)
-        return pedidos.toList()
+        errorAlLeer?.let { return Resultado.Error(it) }
+        return Resultado.Exito(pedidos.toList())
     }
 
     override suspend fun crearPedido(
@@ -71,15 +79,30 @@ class PedidoRepositorioFalso(
 
     override suspend fun avanzarEstado(pedido: Pedido): Resultado<Pedido> {
         delay(latencia)
-        val siguiente = pedido.estado.siguiente ?: return Resultado.Error("El pedido N° ${pedido.id} ya fue entregado.")
+        val siguiente = pedido.estado.siguiente
+            ?: return Resultado.Error("El pedido N° ${pedido.id} está '${pedido.estado.etiqueta}' y no puede avanzar.")
+        if (siguiente == EstadoPedido.EN_CAMINO) pedido.asignarRepartidor(REPARTIDOR_PRUEBA)
         pedido.cambiarEstado(siguiente)
+        return Resultado.Exito(pedido)
+    }
+
+    override suspend fun cancelarPedido(pedido: Pedido): Resultado<Pedido> {
+        delay(latencia)
+        if (!pedido.estado.sePuedeCancelar) {
+            return Resultado.Error("El pedido N° ${pedido.id} está '${pedido.estado.etiqueta}' y ya no se puede cancelar.")
+        }
+        pedido.cancelar()
         return Resultado.Exito(pedido)
     }
 }
 
 class ProductoRepositorioFalso(private val latencia: Long = 0L) : ProductoRepositorio {
-    override suspend fun obtenerCatalogo(): List<Producto> {
+
+    var errorAlLeer: String? = null
+
+    override suspend fun obtenerCatalogo(): Resultado<List<Producto>> {
         delay(latencia)
-        return CATALOGO_PRUEBA
+        errorAlLeer?.let { return Resultado.Error(it) }
+        return Resultado.Exito(CATALOGO_PRUEBA)
     }
 }
