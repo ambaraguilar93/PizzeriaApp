@@ -55,7 +55,7 @@ object Notificaciones {
     }
 
     // Muestra o reemplaza una notificación.
-    @SuppressLint("MissingPermission") // el permiso se revisa en permisoConcedido()
+    @SuppressLint("MissingPermission")
     fun mostrar(context: Context, id: Int, notificacion: Notification) {
         if (!permisoConcedido(context)) return
         NotificationManagerCompat.from(context).notify(id, notificacion)

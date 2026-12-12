@@ -14,6 +14,5 @@ object Dependencias {
     val clienteRepositorio: ClienteRepositorio = ClienteRepositorioLocal()
     val pedidoRepositorio: PedidoRepositorio = PedidoRepositorioLocal()
     val productoRepositorio: ProductoRepositorio = ProductoRepositorioLocal()
-
     val repartidorRepositorio: RepartidorRepositorio = RepartidorRepositorioLocal()
 }

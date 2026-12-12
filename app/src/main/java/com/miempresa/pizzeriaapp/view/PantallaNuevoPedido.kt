@@ -55,7 +55,7 @@ fun PantallaNuevoPedido(
     // Se recalcula cada vez que cambia una cantidad.
     val totales = calcularTotalesPedido(cantidades)
 
-    // Validación en tiempo real: qué falta para poder crear el pedido.
+    // Validación en tiempo real.
     val faltaCliente = clienteElegido == null
     val faltanProductos = cantidades.values.sum() == 0
     val pedidoValido = !faltaCliente && !faltanProductos
@@ -70,7 +70,6 @@ fun PantallaNuevoPedido(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Selección de cliente.
             Text("Cliente", style = MaterialTheme.typography.titleMedium)
             Box {
                 OutlinedButton(onClick = { listaClientesAbierta = true }, modifier = Modifier.fillMaxWidth()) {
@@ -105,7 +104,7 @@ fun PantallaNuevoPedido(
                 )
             }
 
-            // Notas con contador: no deja escribir más de MAX_NOTAS caracteres.
+            // Notas con max. de caracteres.
             OutlinedTextField(
                 value = notas,
                 onValueChange = { if (it.length <= MAX_NOTAS) notas = it },

@@ -17,7 +17,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-// Test de UI: la validación en tiempo real del formulario de registro.
+// Test de UI.
+// La validación en tiempo real del formulario de registro.
 @RunWith(AndroidJUnit4::class)
 class PantallaRegistroClienteTest {
 

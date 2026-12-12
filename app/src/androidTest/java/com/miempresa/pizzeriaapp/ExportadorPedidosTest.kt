@@ -11,7 +11,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
-// Test de integración: CSV + FileProvider + ContentResolver funcionando juntos en el dispositivo.
+// Test de integración.
+// CSV + FileProvider + ContentResolver funcionando juntos en el dispositivo.
 @RunWith(AndroidJUnit4::class)
 class ExportadorPedidosTest {
 

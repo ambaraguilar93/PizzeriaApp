@@ -30,7 +30,7 @@ class RepartidoresViewModel(
     private val estadoActual: EstadoRepartidores
         get() = _estado.value ?: EstadoRepartidores()
 
-    // Se carga al crearse; al girar la pantalla el ViewModel sobrevive y no recarga.
+    // Al girar la pantalla el ViewModel sobrevive y no recarga.
     init {
         cargar()
     }

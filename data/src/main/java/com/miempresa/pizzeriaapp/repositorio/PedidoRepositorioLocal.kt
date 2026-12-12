@@ -72,8 +72,8 @@ class PedidoRepositorioLocal(
     }
 
     private companion object {
-        const val LATENCIA_LECTURA = 900L    // milisegundos
+        const val LATENCIA_LECTURA = 900L
         const val LATENCIA_ESCRITURA = 400L
-        val CANTIDAD_PERMITIDA = 1..100      // misma regla que en la versión de consola
+        val CANTIDAD_PERMITIDA = 1..100
     }
 }

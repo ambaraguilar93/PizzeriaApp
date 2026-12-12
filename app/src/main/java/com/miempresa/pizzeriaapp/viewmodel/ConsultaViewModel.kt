@@ -16,7 +16,7 @@ import com.miempresa.pizzeriaapp.util.Resultado
 import com.miempresa.pizzeriaapp.modelo.EstadoPedido
 import kotlinx.coroutines.launch
 
-// Estado de las pantallas de consulta: Clientes, Pedidos y Productos.
+// Estado de las pantallas de consulta (Clientes, Pedidos y Productos).
 data class EstadoConsulta(
     val cargando: Boolean = false,
     val procesando: Boolean = false,
@@ -93,7 +93,7 @@ class ConsultaViewModel(
         }
     }
 
-    // Avanza el pedido al siguiente estado. Si sale a reparto, avisa con alSalirAReparto.
+    // Avanza el pedido al siguiente estado.
     fun avanzarEstado(pedido: Pedido, alSalirAReparto: (Pedido) -> Unit = {}) =
         actualizarPedido(
             pedido,
@@ -110,8 +110,6 @@ class ConsultaViewModel(
         actualizarPedido(pedido, pedidoRepositorio::cancelarPedido) { cancelado ->
             "Pedido N° ${cancelado.id} cancelado."
         }
-
-    // Lógica común: evita el doble toque, llama al repositorio y reemplaza solo el pedido que cambió.
     private fun actualizarPedido(
         pedido: Pedido,
         operacion: suspend (Pedido) -> Resultado<Pedido>,

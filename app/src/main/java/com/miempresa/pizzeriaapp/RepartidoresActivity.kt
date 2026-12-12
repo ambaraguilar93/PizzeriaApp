@@ -74,8 +74,7 @@ class RepartidoresActivity : ComponentActivity() {
         }
     }
 
-    // Al volver a esta pantalla, los pedidos pueden haber cambiado
-    // (más adelante, el Service los marcará como entregados en segundo plano).
+    // Recarga las pantallas para asegurar que los cambios se reflejen.
     override fun onRestart() {
         super.onRestart()
         viewModel.cargar()

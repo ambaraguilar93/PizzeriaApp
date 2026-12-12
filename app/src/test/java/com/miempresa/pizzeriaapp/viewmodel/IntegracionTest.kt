@@ -12,7 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
-// Prueba de integración: los tres ViewModels con los repositorios reales (Local) compartidos.
+// Prueba de integración. Los tres ViewModels con los repositorios reales (Local) compartidos.
 // Verifica que lo que se registra en una pantalla se refleja en las demás.
 @OptIn(ExperimentalCoroutinesApi::class)
 class IntegracionTest {

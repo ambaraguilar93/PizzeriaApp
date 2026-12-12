@@ -26,8 +26,6 @@ import com.miempresa.pizzeriaapp.util.validarCorreo
 import com.miempresa.pizzeriaapp.util.validarDireccion
 import com.miempresa.pizzeriaapp.util.validarNombre
 import com.miempresa.pizzeriaapp.util.validarTelefono
-
-// Ancho máximo de los formularios: en horizontal o en tablet no se estiran a toda la pantalla.
 internal val ANCHO_MAXIMO_FORMULARIO = 600.dp
 
 // Formulario de registro con validación en tiempo real.
@@ -37,7 +35,7 @@ fun PantallaRegistroCliente(
     alGuardar: (nombre: String, direccion: String, telefono: String, correo: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // rememberSaveable: lo escrito no se pierde si se gira el teléfono.
+    // (rememberSaveable) lo escrito no se pierde si se gira el teléfono.
     var nombre by rememberSaveable { mutableStateOf("") }
     var direccion by rememberSaveable { mutableStateOf("") }
     var telefono by rememberSaveable { mutableStateOf("") }
@@ -68,12 +66,12 @@ fun PantallaRegistroCliente(
             CampoValidado(
                 telefono, { telefono = it }, "Teléfono", Icons.Default.Phone, errorTelefono,
                 ayuda = "10 dígitos, ej: 9876543210",
-                tipoTeclado = KeyboardType.Phone          // teclado numérico
+                tipoTeclado = KeyboardType.Phone
             )
             CampoValidado(
                 correo, { correo = it }, "Correo", Icons.Default.Email, errorCorreo,
                 ayuda = "Ej: nombre@correo.cl",
-                tipoTeclado = KeyboardType.Email          // teclado con @
+                tipoTeclado = KeyboardType.Email
             )
 
             mensaje?.let { MensajeEstado(it) }
@@ -99,7 +97,7 @@ fun PantallaRegistroCliente(
     }
 }
 
-// Campo de texto que muestra en vivo si el dato es válido (✓) o no (⚠ + mensaje).
+// Campo de texto que muestra en vivo si el dato es válido o no.
 @Composable
 private fun CampoValidado(
     valor: String,
@@ -130,7 +128,7 @@ private fun CampoValidado(
                 )
             }
         },
-        // Siempre deja el espacio del texto de apoyo, así el formulario no "salta" al aparecer un error.
+        // Siempre deja el espacio del texto de apoyo.
         supportingText = { if (textoApoyo != null) Text(textoApoyo) },
         isError = mostrarError,
         keyboardOptions = KeyboardOptions(keyboardType = tipoTeclado),

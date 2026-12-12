@@ -38,7 +38,6 @@ fun BarraSuperior(
     TopAppBar(
         title = { Text(pantalla.titulo) },
         navigationIcon = {
-            // En Inicio no hay a dónde volver, así que la flecha no se muestra.
             if (pantalla != Pantalla.INICIO) {
                 IconButton(onClick = alVolver) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
@@ -57,7 +56,6 @@ fun BarraSuperior(
 fun MenuPrincipal(pantallaActual: Pantalla, alElegir: (Pantalla) -> Unit) {
     var abierto by remember { mutableStateOf(false) }
 
-    // el menú se despliega justo debajo del botón.
     Box {
         IconButton(onClick = { abierto = true }) {
             Icon(Icons.Default.MoreVert, contentDescription = "Abrir menú")

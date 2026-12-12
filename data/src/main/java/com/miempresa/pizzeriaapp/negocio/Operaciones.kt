@@ -48,7 +48,7 @@ data class EstadisticasVentas(
     val ticketPromedio: Int,
     val pendientes: Int,
     val entregados: Int,
-    val unidadesPorProducto: List<Pair<String, Int>>,   // (producto, unidades), de mayor a menor
+    val unidadesPorProducto: List<Pair<String, Int>>,
     val unidadesTotales: Int
 ) {
     // El primero de la lista es el más vendido (si hay empate, el que se vendió primero).
@@ -57,9 +57,9 @@ data class EstadisticasVentas(
 
 // Calcula las estadísticas a partir de los pedidos registrados.
 fun calcularEstadisticas(todos: List<Pedido>): EstadisticasVentas {
-    val pedidos = todos.filter { it.estado != EstadoPedido.CANCELADO }   // los cancelados no son ventas
+    val pedidos = todos.filter { it.estado != EstadoPedido.CANCELADO }
     val vendidos = pedidos.flatMap { it.productos }
-    val totalRecaudado = pedidos.sumOf { it.calcularTotal() }   // con descuentos e IVA
+    val totalRecaudado = pedidos.sumOf { it.calcularTotal() }
     val entregados = pedidos.count { it.estado == EstadoPedido.ENTREGADO }
 
     return EstadisticasVentas(
@@ -68,7 +68,6 @@ fun calcularEstadisticas(todos: List<Pedido>): EstadisticasVentas {
         ticketPromedio = if (pedidos.isEmpty()) 0 else totalRecaudado / pedidos.size,
         pendientes = pedidos.size - entregados,
         entregados = entregados,
-        // [Pepperoni, Pepperoni, Bebida] → [(Pepperoni, 2), (Bebida, 1)]
         unidadesPorProducto = vendidos
             .groupingBy { it.nombre }
             .eachCount()

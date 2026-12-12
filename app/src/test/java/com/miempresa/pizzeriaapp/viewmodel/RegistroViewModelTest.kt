@@ -51,7 +51,6 @@ class RegistroViewModelTest {
     fun calcularTotalesPedido_aplicaDescuentoEIvaDelModelo() {
         val pepperoni = CATALOGO_PRUEBA[0]
 
-        // 4 pizzas = $38.000, más de 3 pizzas → 10 % de descuento, luego 19 % de IVA.
         val totales = viewModel.calcularTotalesPedido(mapOf(pepperoni to 4))
 
         assertEquals(38_000, totales.subtotal)

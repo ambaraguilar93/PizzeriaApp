@@ -98,7 +98,7 @@ class PedidoRepositorioFalso(
 
 class ProductoRepositorioFalso(private val latencia: Long = 0L) : ProductoRepositorio {
 
-    var errorAlLeer: String? = null                       // NUEVO
+    var errorAlLeer: String? = null
 
     override suspend fun obtenerCatalogo(): Resultado<List<Producto>> {
         delay(latencia)

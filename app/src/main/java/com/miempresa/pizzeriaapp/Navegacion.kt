@@ -9,11 +9,11 @@ import com.miempresa.pizzeriaapp.negocio.textoParaCompartir
 // Clave del extra con el que una Activity le indica a otra qué pantalla mostrar.
 const val EXTRA_PANTALLA = "com.miempresa.pizzeriaapp.extra.PANTALLA"
 
-// Qué pantallas muestra cada Activity (Repartidores tiene la suya propia).
+// Qué pantallas muestra cada Activity.
 val PANTALLAS_PRINCIPALES = setOf(Pantalla.INICIO, Pantalla.CLIENTES, Pantalla.REGISTRO_CLIENTE, Pantalla.PRODUCTOS)
 val PANTALLAS_DE_PEDIDOS = setOf(Pantalla.PEDIDOS, Pantalla.NUEVO_PEDIDO)
 
-// Lee del intent la pantalla solicitada (null si no viene ninguna).
+// Lee del intent la pantalla solicitada.
 fun Intent.pantallaSolicitada(): Pantalla? =
     Pantalla.entries.find { it.name == getStringExtra(EXTRA_PANTALLA) }
 
@@ -31,7 +31,7 @@ fun intentPara(context: Context, pantalla: Pantalla): Intent = when (pantalla) {
         .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 }
 
-// Intent implícito: no se indica la app de destino, solo la acción (enviar) y el tipo de dato (texto).
+// (Intent implícito) no se indica la app de destino, solo la acción (enviar) y el tipo de dato (texto).
 fun intentCompartir(pedido: Pedido): Intent {
     val enviar = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
@@ -41,7 +41,7 @@ fun intentCompartir(pedido: Pedido): Intent {
     return Intent.createChooser(enviar, "Compartir pedido")
 }
 
-// Lee el enlace externo pizzeriaapp://pedido/3 → 3. Devuelve null si el enlace no es válido.
+// Lee el enlace externo pizzeriaapp://pedido/3 → 3.
 fun Intent.idPedidoDelEnlace(): Int? {
     val enlace = data ?: return null
     if (enlace.scheme != "pizzeriaapp" || enlace.host != "pedido") return null

@@ -16,7 +16,7 @@ import com.miempresa.pizzeriaapp.modelo.Repartidor
 import com.miempresa.pizzeriaapp.negocio.ResumenReparto
 import com.miempresa.pizzeriaapp.ui.theme.PizzeriaAppTheme
 
-// Seguimiento: una tarjeta por repartidor con sus pedidos en camino.
+// Tarjeta por repartidor con sus pedidos en camino.
 @Composable
 fun PantallaRepartidores(
     repartos: List<ResumenReparto>,
@@ -35,7 +35,6 @@ fun PantallaRepartidores(
 
 @Composable
 fun TarjetaRepartidor(reparto: ResumenReparto) {
-    // Desestructuración de la data class.
     val (repartidor, enCamino, entregados) = reparto
 
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -66,7 +65,7 @@ fun TarjetaRepartidor(reparto: ResumenReparto) {
     }
 }
 
-// Etiqueta de color: Disponible o En reparto.
+// Etiqueta de color Disponible o En reparto.
 @Composable
 private fun EtiquetaDisponibilidad(disponible: Boolean) {
     Surface(

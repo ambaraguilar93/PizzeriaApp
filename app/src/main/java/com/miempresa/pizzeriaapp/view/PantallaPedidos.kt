@@ -39,17 +39,15 @@ fun PantallaPedidos(
     alAvanzarEstado: (Pedido) -> Unit,
     alCancelar: (Pedido) -> Unit,
     alCompartir: (Pedido) -> Unit = {},
-    idDestacado: Int? = null,          // pedido que llegó por enlace externo
+    idDestacado: Int? = null,
     modifier: Modifier = Modifier
 ) {
     val estadoLista = rememberLazyListState()
     var yaSeDesplazo by rememberSaveable { mutableStateOf(false) }
 
-    // Si se llegó por un enlace, baja una sola vez hasta el pedido destacado.
     LaunchedEffect(pedidos) {
         val posicion = pedidos.indexOfFirst { it.id == idDestacado }
         if (!yaSeDesplazo && posicion >= 0) {
-            // Antes de los pedidos van la tarjeta de estadísticas y el mensaje (si existen).
             val antes = (if (estadisticas != null) 1 else 0) + (if (mensaje != null) 1 else 0)
             estadoLista.animateScrollToItem(antes + posicion)
             yaSeDesplazo = true
@@ -131,7 +129,7 @@ fun TarjetaPedido(
                             Icon(Icons.Default.Share, contentDescription = "Compartir pedido")
                         }
                     }
-                    Spacer(Modifier.weight(1f))   // empuja los demás botones a la derecha
+                    Spacer(Modifier.weight(1f))
                     if (alCancelar != null && estado.sePuedeCancelar) {
                         OutlinedButton(onClick = alCancelar) { Text("Cancelar") }
                     }

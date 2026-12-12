@@ -47,13 +47,10 @@ import com.miempresa.pizzeriaapp.componentes.escucharWifi
 private const val DURACION_FADE_IN = 500
 private const val DURACION_FADE_OUT = 300
 
-// Activity principal: Inicio, Clientes y Productos.
+// Activity principal ( Inicio, Clientes y Productos).
 class MainActivity : ComponentActivity() {
 
-    // Es el mismo ViewModel que usa AppPizzeria (misma Activity y misma fábrica).
     private val mainViewModel: MainViewModel by viewModels { mainViewModelFactory }
-
-    // Pantalla pedida por otra Activity (por ejemplo, desde el menú de PedidosActivity).
     private var destinoExterno by mutableStateOf<Pantalla?>(null)
 
     private val pedirPermisoNotificaciones =
@@ -71,12 +68,11 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
-        // Solo la primera vez que se crea la Activity, no cada vez que se gira la pantalla.
         if (savedInstanceState == null && !Notificaciones.permisoConcedido(this)) {
             pedirPermisoNotificaciones.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
 
-        // Broadcast Receiver: avisa los cambios de Wi-Fi y, al reconectar, actualiza el resumen.
+        // (Broadcast Receiver) avisa los cambios de Wi-Fi y, al reconectar, actualiza el resumen.
         escucharWifi { conectado ->
             if (conectado) {
                 Toast.makeText(this, "Conectado a Wi-Fi: datos actualizados", Toast.LENGTH_SHORT).show()
@@ -86,14 +82,11 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
-
-    // Llega cuando otra Activity vuelve a esta con intentPrincipal(...).
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         destinoExterno = intent.pantallaSolicitada()
     }
 
-    // Al volver de otra Activity el resumen puede haber cambiado (ej: un pedido nuevo).
     override fun onRestart() {
         super.onRestart()
         mainViewModel.actualizarResumenSiEstaEnInicio()
@@ -134,7 +127,7 @@ fun AppPizzeria(
             Pantalla.CLIENTES -> consultaViewModel.cargarClientes(mensaje)
             Pantalla.PRODUCTOS -> consultaViewModel.cargarCatalogo()
             Pantalla.REGISTRO_CLIENTE -> registroViewModel.prepararRegistroCliente()
-            else -> Unit    // Inicio recarga su resumen en el ViewModel
+            else -> Unit
         }
     }
 
@@ -147,7 +140,7 @@ fun AppPizzeria(
         }
     }
 
-    // Botón atrás del teléfono
+    // Botón atrás del teléfono.
     BackHandler(enabled = estadoMain.pantalla != Pantalla.INICIO) {
         navegar(mainViewModel.destinoAlVolver())
     }

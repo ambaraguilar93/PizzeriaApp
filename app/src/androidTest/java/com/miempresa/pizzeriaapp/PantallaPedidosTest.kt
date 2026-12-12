@@ -17,7 +17,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-// Test de UI: los botones de cada pedido dependen de su estado.
+// Test de UI.
+// Los botones de cada pedido dependen de su estado.
 @RunWith(AndroidJUnit4::class)
 class PantallaPedidosTest {
 
@@ -31,7 +32,7 @@ class PantallaPedidosTest {
             PizzeriaAppTheme {
                 PantallaPedidos(
                     pedidos = listOf(pedido),
-                    estadisticas = null,          // sin la tarjeta de estadísticas, el pedido queda arriba
+                    estadisticas = null,
                     mensaje = null,
                     alAvanzarEstado = {},
                     alCancelar = {},

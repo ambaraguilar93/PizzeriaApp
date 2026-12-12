@@ -33,7 +33,6 @@ fun PantallaProductos(
 
         porCategoria.forEach { (categoria, productos) ->
             item {
-                // "pizza" → "Pizzas"
                 Text(
                     categoria.etiqueta.replaceFirstChar { it.uppercase() } + "s",
                     style = MaterialTheme.typography.titleMedium,

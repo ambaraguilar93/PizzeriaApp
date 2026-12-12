@@ -6,6 +6,6 @@ import com.miempresa.pizzeriaapp.util.Resultado
 // Contrato para el acceso a los repartidores.
 interface RepartidorRepositorio {
 
-    // Devuelve los repartidores de la pizzería, o un error si no se pudieron leer.
+    // Devuelve los repartidores de la pizzería.
     suspend fun obtenerRepartidores(): Resultado<List<Repartidor>>
 }

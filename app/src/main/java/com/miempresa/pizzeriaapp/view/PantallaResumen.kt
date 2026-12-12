@@ -23,18 +23,15 @@ import com.miempresa.pizzeriaapp.R
 import com.miempresa.pizzeriaapp.ui.theme.PizzeriaAppTheme
 import com.miempresa.pizzeriaapp.viewmodel.EstadoMain
 import com.miempresa.pizzeriaapp.viewmodel.Pantalla
-
-// Ancho desde el que se usan dos columnas (teléfono en horizontal o tablet).
 private val ANCHO_DOS_COLUMNAS = 600.dp
 
-// Pantalla inicial: logo, resumen de la app, accesos y últimos pedidos.
+// Pantalla inicial.
 @Composable
 fun PantallaResumen(
     estado: EstadoMain,
     alIrA: (Pantalla) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // BoxWithConstraints entrega el ancho disponible para elegir el diseño (responsivo).
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         if (maxWidth >= ANCHO_DOS_COLUMNAS) {
             Row(
@@ -72,7 +69,7 @@ fun PantallaResumen(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Encabezado()
-                estado.mensaje?.let { MensajeEstado(it) }    // error al cargar el resumen
+                estado.mensaje?.let { MensajeEstado(it) }
                 TarjetaResumen(estado)
                 AccesosPrincipales(alIrA)
                 UltimosPedidos(estado)
@@ -108,7 +105,7 @@ private fun Encabezado() {
     }
 }
 
-// Botones hacia las áreas principales (cada una abre su pantalla o Activity).
+// Botones hacia las áreas principales.
 @Composable
 private fun AccesosPrincipales(alIrA: (Pantalla) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -150,7 +147,7 @@ private fun UltimosPedidos(estado: EstadoMain) {
     estado.ultimosPedidos.forEach { pedido -> TarjetaPedido(pedido) }
 }
 
-// Mensaje de resumen (total de clientes, total de pedidos y último cliente).
+// Mensaje de resumen.
 @Composable
 fun TarjetaResumen(estado: EstadoMain) {
     Card(

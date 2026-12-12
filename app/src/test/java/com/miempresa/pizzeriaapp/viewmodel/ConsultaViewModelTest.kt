@@ -29,7 +29,6 @@ class ConsultaViewModelTest {
         ProductoRepositorioFalso(latencia)
     )
 
-    // El indicador debe durar lo que tarda la carga real.
     @Test
     fun cargarPedidos_elIndicadorDuraLoQueTardaElRepositorio() = runTest {
         val viewModel = crearViewModel(latencia = 2_000)
@@ -86,7 +85,7 @@ class ConsultaViewModelTest {
         assertTrue(estado.catalogo.isEmpty())
         assertEquals("Error: Sin conexión.", estado.mensaje)
     }
-    // Al salir a reparto, el ViewModel avisa (la Activity usa ese aviso para iniciar el Service).
+
     @Test
     fun avanzarEstado_aEnCaminoAvisaQueSalioAReparto() = runTest {
         val pedido = Pedido(1, CLIENTE_PRUEBA, listOf(CATALOGO_PRUEBA[0]), estadoInicial = EstadoPedido.LISTO)

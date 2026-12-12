@@ -24,7 +24,7 @@ fun normalizarCorreo(correo: String): String =
 fun normalizarTelefono(telefono: String): String =
     if (esTelefonoValido(telefono)) telefono.trim() else TELEFONO_POR_DEFECTO
 
-// Devuelve el teléfono con formato +56 (XXX) XXX-XXXX, o null si no es válido.
+// Devuelve el teléfono con formato +56 (XXX) XXX-XXXX.
 fun formatearTelefono(entrada: String): String? {
     val digitos = entrada.filter { it.isDigit() }
     val completo = when {
@@ -35,7 +35,7 @@ fun formatearTelefono(entrada: String): String? {
     val numero = completo.drop(2)
     return "+56 (${numero.take(3)}) ${numero.substring(3, 6)}-${numero.takeLast(4)}"
 }
-// Validación en tiempo real (formularios): devuelven el mensaje de error, o null si el dato es válido.
+// Validación en tiempo real de formularios.
 fun validarNombre(nombre: String): String? = when {
     nombre.isBlank() -> "Ingresa el nombre."
     !esNombreValido(nombre) -> "Solo letras y espacios (mínimo 2)."

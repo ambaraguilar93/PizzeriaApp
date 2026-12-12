@@ -48,17 +48,14 @@ import com.miempresa.pizzeriaapp.viewmodel.EstadoRegistro
 import com.miempresa.pizzeriaapp.viewmodel.Pantalla
 import com.miempresa.pizzeriaapp.viewmodel.RegistroViewModel
 
-// Activity de gestión de pedidos: listado (avanzar, cancelar, compartir, exportar) y formulario de nuevo pedido.
-// También recibe el enlace externo pizzeriaapp://pedido/N (intent filter en el Manifest).
+// Activity de gestión de pedidos.
 class PedidosActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        // Pantalla que pidió la Activity que nos abrió (por defecto, el listado).
         val pantallaInicial = intent.pantallaSolicitada() ?: Pantalla.PEDIDOS
-        // Si la Activity se abrió con el enlace pizzeriaapp://pedido/N, este es el N.
         val idDestacado = intent.idPedidoDelEnlace()
 
         setContent {
@@ -78,7 +75,7 @@ class PedidosActivity : ComponentActivity() {
             }
         }
 
-        // Broadcast Receiver: avisa los cambios de Wi-Fi.
+        // (Broadcast Receiver) avisa los cambios de Wi-Fi.
         escucharWifi { conectado ->
             val mensaje = if (conectado) "Conectado a Wi-Fi"
             else "Sin Wi-Fi: la app sigue funcionando con los datos locales"
@@ -103,7 +100,6 @@ fun AppPedidos(
     val estadoConsulta by consultaViewModel.estado.observeAsState(EstadoConsulta())
     val cargando = estadoRegistro.cargando || estadoConsulta.cargando
 
-    // rememberSaveable: la pantalla actual se mantiene al girar el teléfono.
     var pantalla by rememberSaveable { mutableStateOf(pantallaInicial) }
     var cargaInicialHecha by rememberSaveable { mutableStateOf(false) }
 
@@ -114,7 +110,6 @@ fun AppPedidos(
 
     fun navegar(destino: Pantalla, mensaje: String? = null) {
         if (cargando) return
-        // Las demás pantallas viven en otras Activities.
         if (destino !in PANTALLAS_DE_PEDIDOS) {
             alIrA(destino)
             return
@@ -124,12 +119,11 @@ fun AppPedidos(
         cargar(destino, mensaje)
     }
 
-    // Desde Nuevo pedido se vuelve al listado; desde el listado se cierra la Activity.
+    // Desde Nuevo pedido se vuelve al listado, desde el listado se cierra la Activity.
     fun volver() {
         if (pantalla == Pantalla.NUEVO_PEDIDO) navegar(Pantalla.PEDIDOS) else alSalir()
     }
 
-    // Carga inicial: solo la primera vez, no cada vez que se gira la pantalla.
     LaunchedEffect(Unit) {
         if (!cargaInicialHecha) {
             cargar(pantalla)
@@ -139,7 +133,6 @@ fun AppPedidos(
 
     BackHandler { volver() }
 
-    // Si el enlace pide un pedido que no existe, se avisa en vez de fallar.
     val avisoEnlace = if (
         idDestacado != null && cargaInicialHecha && !estadoConsulta.cargando &&
         estadoConsulta.pedidos.none { it.id == idDestacado }
@@ -220,7 +213,7 @@ fun AppPedidos(
                 exit = fadeOut(),
                 modifier = Modifier.align(Alignment.Center)
             ) {
-                IndicadorCarga(pantalla.mensajeCarga)   // definido en MainActivity.kt
+                IndicadorCarga(pantalla.mensajeCarga)
             }
         }
     }

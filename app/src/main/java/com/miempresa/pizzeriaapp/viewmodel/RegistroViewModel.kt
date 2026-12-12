@@ -15,7 +15,7 @@ import com.miempresa.pizzeriaapp.repositorio.ProductoRepositorio
 import com.miempresa.pizzeriaapp.util.Resultado
 import kotlinx.coroutines.launch
 
-// Estado de los formularios: Registrar cliente y Nuevo pedido.
+// Estado de los formularios (Registrar cliente y Nuevo pedido).
 data class EstadoRegistro(
     val cargando: Boolean = false,
     val guardando: Boolean = false,

@@ -18,10 +18,8 @@ class ReceptorWifi(
     private val alCambiar: (conectado: Boolean) -> Unit
 ) : BroadcastReceiver() {
 
-    // Estado conocido del Wi-Fi. Se toma al registrar el receptor.
+    // Estado conocido del Wi-Fi.
     private var ultimoEstado = false
-
-    // Se llama justo antes de registrar: así sabemos desde dónde partimos.
     fun tomarEstadoInicial(context: Context) {
         ultimoEstado = hayWifi(context)
     }
@@ -39,15 +37,14 @@ class ReceptorWifi(
     companion object {
         private const val TAG = "ReceptorWifi"
 
-        // Filtro con los dos avisos del sistema que nos interesan:
-        // cambio de conexión y encendido/apagado del Wi-Fi.
-        @Suppress("DEPRECATION") // CONNECTIVITY_ACTION sigue funcionando en receptores registrados en código.
+        // Filtro con los dos avisos del sistema.
+        @Suppress("DEPRECATION")
         fun filtro() = IntentFilter().apply {
             addAction(ConnectivityManager.CONNECTIVITY_ACTION)
             addAction(WifiManager.WIFI_STATE_CHANGED_ACTION)
         }
 
-        // Revisa si hay alguna red Wi-Fi conectada (no solo la activa, que puede tardar en cambiar).
+        // Revisa si hay alguna red Wi-Fi conectada.
         @Suppress("DEPRECATION")
         fun hayWifi(context: Context): Boolean {
             val conectividad = context.getSystemService(ConnectivityManager::class.java)

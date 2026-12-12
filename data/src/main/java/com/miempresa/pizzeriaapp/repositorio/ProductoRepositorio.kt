@@ -6,6 +6,6 @@ import com.miempresa.pizzeriaapp.util.Resultado
 // Contrato para el acceso al catálogo de productos.
 interface ProductoRepositorio {
 
-    // Devuelve el menú completo de la pizzería, o un error si no se pudo leer.
+    // Devuelve el menú completo de la pizzería.
     suspend fun obtenerCatalogo(): Resultado<List<Producto>>
 }

@@ -9,7 +9,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Contenido del CSV (Content Provider) y del texto para compartir (ACTION_SEND).
+// Contenido del CSV y del texto para compartir.
 class ExportacionTest {
 
     private val catalogo = crearCatalogo()

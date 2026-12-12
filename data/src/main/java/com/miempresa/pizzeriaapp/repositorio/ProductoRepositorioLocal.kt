@@ -6,7 +6,7 @@ import com.miempresa.pizzeriaapp.util.Resultado
 import com.miempresa.pizzeriaapp.util.ejecutarSeguro
 import kotlinx.coroutines.delay
 
-// Implementación que entrega el catálogo definido en Catalogo.kt.
+// Implementación que entrega el catálogo.
 class ProductoRepositorioLocal : ProductoRepositorio {
 
     private val catalogo = crearCatalogo()
@@ -17,6 +17,6 @@ class ProductoRepositorioLocal : ProductoRepositorio {
     }
 
     private companion object {
-        const val LATENCIA_LECTURA = 400L    // milisegundos
+        const val LATENCIA_LECTURA = 400L
     }
 }

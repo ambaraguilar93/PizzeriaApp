@@ -19,7 +19,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.PizzeriaApp">
 
-        <!-- Activity principal: Inicio, Clientes y Productos. Es la que abre el ícono de la app. -->
+        <!-- Activity principal que contiene Inicio, Clientes y Productos. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -40,7 +40,6 @@
             android:theme="@style/Theme.PizzeriaApp"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
-                <!-- VIEW: "mostrar este dato". BROWSABLE: se puede abrir desde un enlace. -->
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
