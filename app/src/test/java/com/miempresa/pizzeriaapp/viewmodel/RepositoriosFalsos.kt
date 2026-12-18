@@ -12,6 +12,8 @@ import com.miempresa.pizzeriaapp.repositorio.PedidoRepositorio
 import com.miempresa.pizzeriaapp.repositorio.ProductoRepositorio
 import com.miempresa.pizzeriaapp.util.Resultado
 import kotlinx.coroutines.delay
+import com.miempresa.pizzeriaapp.modelo.TamanoPizza
+import com.miempresa.pizzeriaapp.modelo.TipoEntrega
 
 // Repositorios falsos para las pruebas.
 // Implementan las mismas interfaces que los Local.
@@ -41,7 +43,8 @@ class ClienteRepositorioFalso(
         nombre: String,
         direccion: String,
         telefono: String,
-        correo: String
+        correo: String,
+        preferencias: String
     ): Resultado<Cliente> {
         delay(latencia)
         errorAlRegistrar?.let { return Resultado.Error(it) }
@@ -68,7 +71,9 @@ class PedidoRepositorioFalso(
     override suspend fun crearPedido(
         cliente: Cliente?,
         cantidades: Map<Producto, Int>,
-        notas: String
+        notas: String,
+        tamano: TamanoPizza,
+        tipoEntrega: TipoEntrega
     ): Resultado<Pedido> {
         delay(latencia)
         if (cliente == null) return Resultado.Error("Selecciona un cliente para el pedido.")

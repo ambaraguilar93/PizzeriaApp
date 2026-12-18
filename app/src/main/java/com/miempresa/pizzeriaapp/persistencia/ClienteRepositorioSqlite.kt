@@ -1,6 +1,7 @@
 package com.miempresa.pizzeriaapp.persistencia
 
 import android.content.ContentValues
+import android.database.DatabaseUtils
 import com.miempresa.pizzeriaapp.modelo.Cliente
 import com.miempresa.pizzeriaapp.negocio.crearClienteValidado
 import com.miempresa.pizzeriaapp.repositorio.ClienteRepositorio
@@ -19,9 +20,10 @@ class ClienteRepositorioSqlite(private val bd: BaseDatosPizzeria) : ClienteRepos
         nombre: String,
         direccion: String,
         telefono: String,
-        correo: String
+        correo: String,
+        preferencias: String
     ): Resultado<Cliente> = bd.ejecutar { db ->
-        val nuevo = crearClienteValidado(nombre, direccion, telefono, correo)
+        val nuevo = crearClienteValidado(nombre, direccion, telefono, correo, preferencias)
 
         // Un correo solo puede pertenecer a un cliente.
         val existente = db.rawQuery(
@@ -40,5 +42,39 @@ class ClienteRepositorioSqlite(private val bd: BaseDatosPizzeria) : ClienteRepos
             put("preferencias", nuevo.preferencias)
         })
         nuevo
+    }
+
+    override suspend fun actualizarCliente(
+        correo: String,
+        nombre: String,
+        direccion: String,
+        telefono: String,
+        preferencias: String
+    ): Resultado<Cliente> = bd.ejecutar { db ->
+        // Mismas reglas que al registrar.
+        val actualizado = crearClienteValidado(nombre, direccion, telefono, correo, preferencias)
+        val filas = db.update("clientes", ContentValues().apply {
+            put("nombre", actualizado.nombre)
+            put("direccion", actualizado.direccion)
+            put("telefono", actualizado.telefono)
+            put("preferencias", actualizado.preferencias)
+        }, "correo = ?", arrayOf(actualizado.correo))
+        check(filas == 1) { "El cliente con correo ${actualizado.correo} ya no existe." }
+        actualizado
+    }
+
+    override suspend fun eliminarCliente(cliente: Cliente): Resultado<Cliente> = bd.ejecutar { db ->
+        db.enTransaccion {
+            val id = checkNotNull(idClientePorCorreo(this, cliente.correo)) {
+                "El cliente ${cliente.nombre} ya no existe."
+            }
+            // Regla de integridad: no se borra un cliente con pedidos (se perdería su historial).
+            val pedidos = DatabaseUtils.queryNumEntries(this, "pedidos", "cliente_id = ?", arrayOf(id.toString()))
+            check(pedidos == 0L) {
+                "${cliente.nombre} tiene $pedidos pedido(s) y no se puede eliminar. Elimina primero sus pedidos."
+            }
+            delete("clientes", "id = ?", arrayOf(id.toString()))   // su cuenta de usuario se borra en cascada
+            cliente
+        }
     }
 }

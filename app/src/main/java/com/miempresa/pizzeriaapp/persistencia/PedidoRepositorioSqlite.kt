@@ -15,6 +15,7 @@ import com.miempresa.pizzeriaapp.negocio.expandirCantidades
 import com.miempresa.pizzeriaapp.repositorio.PedidoRepositorio
 import com.miempresa.pizzeriaapp.repositorio.RepartidorRepositorio
 import com.miempresa.pizzeriaapp.util.Resultado
+import com.miempresa.pizzeriaapp.modelo.EventoPedido
 
 /**
  * Implementación de [PedidoRepositorio] que guarda los pedidos en SQLite.
@@ -38,7 +39,9 @@ class PedidoRepositorioSqlite(
     override suspend fun crearPedido(
         cliente: Cliente?,
         cantidades: Map<Producto, Int>,
-        notas: String
+        notas: String,
+        tamano: TamanoPizza,
+        tipoEntrega: TipoEntrega
     ): Resultado<Pedido> = bd.ejecutar { db ->
         val elegido = requireNotNull(cliente) { "Selecciona un cliente para el pedido." }
         val conCantidad = cantidades.filterValues { it > 0 }
@@ -57,8 +60,8 @@ class PedidoRepositorioSqlite(
                 put("cliente_id", clienteId)
                 put("notas", notasLimpias)
                 put("estado", EstadoPedido.EN_PREPARACION.name)
-                put("tamano", TamanoPizza.MEDIANA.name)
-                put("tipo_entrega", TipoEntrega.DESPACHO.name)
+                put("tamano", tamano.name)
+                put("tipo_entrega", tipoEntrega.name)
                 put("fecha_creacion", ahora)
             }).toInt()
 
@@ -71,8 +74,10 @@ class PedidoRepositorioSqlite(
             }
             registrarEvento(this, id, EstadoPedido.EN_PREPARACION, "Pedido creado", ahora)
 
-            Pedido(id, elegido, expandirCantidades(conCantidad), notasLimpias, fechaCreacion = ahora)
-        }
+            Pedido(
+                id, elegido, expandirCantidades(conCantidad), notasLimpias,
+                tamano = tamano, tipoEntrega = tipoEntrega, fechaCreacion = ahora
+            )        }
     }
 
     override suspend fun avanzarEstado(pedido: Pedido): Resultado<Pedido> {
@@ -82,7 +87,7 @@ class PedidoRepositorioSqlite(
                 // Se trabaja con lo que está guardado, no con la copia que tenía la pantalla.
                 val todos = leerPedidos(this, repartidores)
                 val actual = buscar(todos, pedido.id)
-                val siguiente = checkNotNull(actual.estado.siguiente) {
+                val siguiente = checkNotNull(actual.siguienteEstado) {
                     "El pedido N° ${actual.id} está '${actual.estado.etiqueta}' y no puede avanzar."
                 }
                 // Al salir a reparto se asigna el repartidor con menos pedidos en camino.
@@ -110,7 +115,85 @@ class PedidoRepositorioSqlite(
                 actual
             }
         }
+
     }
+
+    override suspend fun actualizarPedido(
+        pedido: Pedido,
+        notas: String,
+        tamano: TamanoPizza,
+        tipoEntrega: TipoEntrega
+    ): Resultado<Pedido> {
+        val repartidores = cargarRepartidores()
+        return bd.ejecutar { db ->
+            db.enTransaccion {
+                val actual = buscar(leerPedidos(this, repartidores), pedido.id)
+                check(actual.sePuedeEditar) {
+                    "El pedido N° ${actual.id} está '${actual.estado.etiqueta}' y ya no se puede editar."
+                }
+                val notasLimpias = notas.trim().ifBlank { null }
+
+                // Se anota qué cambió, para que el historial sea detallado.
+                val cambios = buildList {
+                    if (actual.notas != notasLimpias) add("notas")
+                    if (actual.tamano != tamano) add("tamaño ${tamano.etiqueta.lowercase()}")
+                    if (actual.tipoEntrega != tipoEntrega) add(tipoEntrega.etiqueta.lowercase())
+                }
+                check(cambios.isNotEmpty()) { "No hay cambios para guardar." }
+
+                update("pedidos", ContentValues().apply {
+                    put("notas", notasLimpias)
+                    put("tamano", tamano.name)
+                    put("tipo_entrega", tipoEntrega.name)
+                }, "id = ?", arrayOf(actual.id.toString()))
+                registrarEvento(
+                    this, actual.id, actual.estado,
+                    "Pedido editado: ${cambios.joinToString(", ")}", System.currentTimeMillis()
+                )
+                buscar(leerPedidos(this, repartidores), actual.id)   // se devuelve ya actualizado
+            }
+        }
+    }
+
+    override suspend fun eliminarPedido(pedido: Pedido): Resultado<Pedido> {
+        val repartidores = cargarRepartidores()
+        return bd.ejecutar { db ->
+            db.enTransaccion {
+                val actual = buscar(leerPedidos(this, repartidores), pedido.id)
+                check(actual.sePuedeEliminar) {
+                    "El pedido N° ${actual.id} va en camino. Espera a que se entregue para eliminarlo."
+                }
+                // Sus productos y su historial se borran en cascada (ON DELETE CASCADE).
+                delete("pedidos", "id = ?", arrayOf(actual.id.toString()))
+                actual
+            }
+        }
+    }
+
+    override suspend fun obtenerHistorial(idPedido: Int): Resultado<List<EventoPedido>> =
+        bd.ejecutar { db ->
+            db.rawQuery(
+                "SELECT id, pedido_id, estado, descripcion, fecha FROM eventos_pedido " +
+                        "WHERE pedido_id = ? ORDER BY fecha, id",
+                arrayOf(idPedido.toString())
+            ).use { c ->
+                buildList {
+                    while (c.moveToNext()) {
+                        add(
+                            EventoPedido(
+                                id = c.largo("id"),
+                                idPedido = c.entero("pedido_id"),
+                                estado = EstadoPedido.valueOf(c.texto("estado")),
+                                descripcion = c.texto("descripcion"),
+                                fecha = c.largo("fecha")
+                            )
+                        )
+                    }
+                }
+            }
+        }
+
+
 
     // ---------- Lectura ----------
 

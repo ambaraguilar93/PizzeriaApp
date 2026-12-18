@@ -22,7 +22,8 @@ class ClienteRepositorioLocal : ClienteRepositorio {
         nombre: String,
         direccion: String,
         telefono: String,
-        correo: String
+        correo: String,
+        preferencias: String
     ): Resultado<Cliente> {
         delay(LATENCIA_ESCRITURA)
         return ejecutarSeguro {
@@ -33,7 +34,7 @@ class ClienteRepositorioLocal : ClienteRepositorio {
                 "El teléfono debe tener 10 dígitos (ej: 9876543210), o 12 si incluye el 56."
             }
 
-            val nuevo = Cliente(nombre.trim(), direccion.trim(), telefonoFormateado, correo.trim().lowercase())
+            val nuevo = Cliente(nombre.trim(), direccion.trim(), telefonoFormateado, correo.trim().lowercase(), preferencias.trim())
 
             // Un correo solo puede pertenecer a un cliente.
             val existente = clientes.find { it.correo == nuevo.correo }

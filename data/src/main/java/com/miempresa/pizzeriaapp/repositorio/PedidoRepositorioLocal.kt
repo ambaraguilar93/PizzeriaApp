@@ -10,6 +10,8 @@ import com.miempresa.pizzeriaapp.util.Resultado
 import com.miempresa.pizzeriaapp.util.ejecutarSeguro
 import com.miempresa.pizzeriaapp.negocio.expandirCantidades
 import kotlinx.coroutines.delay
+import com.miempresa.pizzeriaapp.modelo.TamanoPizza
+import com.miempresa.pizzeriaapp.modelo.TipoEntrega
 
 // Implementación que guarda los pedidos en una lista en memoria.
 class PedidoRepositorioLocal(
@@ -26,7 +28,9 @@ class PedidoRepositorioLocal(
     override suspend fun crearPedido(
         cliente: Cliente?,
         cantidades: Map<Producto, Int>,
-        notas: String
+        notas: String,
+        tamano: TamanoPizza,
+        tipoEntrega: TipoEntrega
     ): Resultado<Pedido> {
         delay(LATENCIA_ESCRITURA)
         return ejecutarSeguro {
@@ -41,7 +45,9 @@ class PedidoRepositorioLocal(
                 id = pedidos.size + 1,
                 cliente = elegido,
                 productos = expandirCantidades(conCantidad),
-                notas = notas.trim().ifBlank { null }
+                notas = notas.trim().ifBlank { null },
+                tamano = tamano,
+                tipoEntrega = tipoEntrega
             )
             pedidos.add(pedido)
             pedido
