@@ -10,6 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -34,6 +35,7 @@ import com.miempresa.pizzeriaapp.negocio.contarPorEstado
 import com.miempresa.pizzeriaapp.ui.theme.PizzeriaAppTheme
 import com.miempresa.pizzeriaapp.util.formatearFechaHora
 import com.miempresa.pizzeriaapp.util.formatearPrecio
+import com.miempresa.pizzeriaapp.util.tiempoTranscurrido
 
 // Controles de filtro de la lista (los valores vienen del ConsultaViewModel).
 data class FiltrosPedidos(
@@ -44,8 +46,16 @@ data class FiltrosPedidos(
     val total: Int,
     val alFiltrar: (EstadoPedido?) -> Unit,
     val alBuscar: (String) -> Unit,
-    val alOrdenar: (OrdenPedidos) -> Unit
-)
+    val alOrdenar: (OrdenPedidos) -> Unit,
+    val entrega: TipoEntrega? = null,
+    val soloHoy: Boolean = false,
+    val alFiltrarEntrega: (TipoEntrega?) -> Unit = {},
+    val alAlternarHoy: () -> Unit = {},
+    val alLimpiar: () -> Unit = {}
+) {
+    val hayFiltrosActivos: Boolean
+        get() = estado != null || busqueda.isNotBlank() || entrega != null || soloHoy
+}
 
 // Lista de pedidos con estadísticas, filtros y acciones sobre cada pedido.
 @Composable
@@ -60,12 +70,16 @@ fun PantallaPedidos(
     modifier: Modifier = Modifier,
     filtros: FiltrosPedidos? = null,
     alEditar: ((pedido: Pedido, notas: String, tamano: TamanoPizza, tipoEntrega: TipoEntrega) -> Unit)? = null,
-    alEliminar: ((Pedido) -> Unit)? = null
+    alEliminar: ((Pedido) -> Unit)? = null,
+    alVerSeguimiento: ((Pedido) -> Unit)? = null
 ) {
     val estadoLista = rememberLazyListState()
     var yaSeDesplazo by rememberSaveable { mutableStateOf(false) }
     var pedidoEditando by remember { mutableStateOf<Pedido?>(null) }
     var pedidoEliminando by remember { mutableStateOf<Pedido?>(null) }
+
+    // Un solo "reloj" para todas las tarjetas (textos "hace X min").
+    val ahora = rememberAhora()
 
     // Hay pedidos registrados (aunque el filtro no muestre ninguno).
     val hayPedidos = (filtros?.total ?: pedidos.size) > 0
@@ -108,6 +122,9 @@ fun PantallaPedidos(
                 alCompartir = { alCompartir(pedido) },
                 alEditar = alEditar?.let { { pedidoEditando = pedido } },
                 alEliminar = alEliminar?.let { { pedidoEliminando = pedido } },
+                alVerSeguimiento = alVerSeguimiento?.let { { it(pedido) } },
+                ahora = ahora,
+                // (animateItem) las tarjetas se reacomodan con animación al filtrar o eliminar.
                 modifier = Modifier.animateItem()
             )
         }
@@ -138,11 +155,13 @@ fun PantallaPedidos(
     }
 }
 
-// Búsqueda + categorías por estado (con cantidad) + orden.
+// Búsqueda + categorías por estado (con cantidad) + filtros avanzados + orden.
 @Composable
 private fun BarraFiltrosPedidos(filtros: FiltrosPedidos, mostrados: Int) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         CampoBusqueda(filtros.busqueda, filtros.alBuscar, "Buscar por N°, cliente o producto")
+
+        // Categorías: un chip por estado con la cantidad de pedidos.
         Row(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -160,12 +179,35 @@ private fun BarraFiltrosPedidos(filtros: FiltrosPedidos, mostrados: Int) {
                 )
             }
         }
+
+        // Filtros avanzados: tipo de entrega (se desmarca tocándolo de nuevo) y solo hoy.
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            TipoEntrega.entries.forEach { tipo ->
+                FilterChip(
+                    selected = filtros.entrega == tipo,
+                    onClick = { filtros.alFiltrarEntrega(if (filtros.entrega == tipo) null else tipo) },
+                    label = { Text(tipo.etiqueta) }
+                )
+            }
+            FilterChip(
+                selected = filtros.soloHoy,
+                onClick = filtros.alAlternarHoy,
+                label = { Text("Solo hoy") }
+            )
+        }
+
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "Mostrando $mostrados de ${filtros.total}",
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f)
             )
+            if (filtros.hayFiltrosActivos) {
+                TextButton(onClick = filtros.alLimpiar) { Text("Limpiar") }
+            }
             SelectorOrden(OrdenPedidos.entries, filtros.orden, { it.etiqueta }, filtros.alOrdenar)
         }
     }
@@ -182,6 +224,8 @@ fun TarjetaPedido(
     alCompartir: (() -> Unit)? = null,
     alEditar: (() -> Unit)? = null,
     alEliminar: (() -> Unit)? = null,
+    alVerSeguimiento: (() -> Unit)? = null,
+    ahora: Long = System.currentTimeMillis(),
     modifier: Modifier = Modifier
 ) {
     OutlinedCard(
@@ -191,7 +235,9 @@ fun TarjetaPedido(
         else CardDefaults.outlinedCardBorder()
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -200,6 +246,11 @@ fun TarjetaPedido(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f)
                 )
+                alVerSeguimiento?.let {
+                    IconButton(onClick = it) {
+                        Icon(Icons.Default.Info, contentDescription = "Ver seguimiento del pedido N° ${pedido.id}")
+                    }
+                }
                 // Editar y eliminar solo aparecen cuando la acción está permitida.
                 if (alEditar != null && pedido.sePuedeEditar) {
                     IconButton(onClick = alEditar) {
@@ -218,7 +269,8 @@ fun TarjetaPedido(
             }
             Text(pedido.resumenProductos(), style = MaterialTheme.typography.bodySmall)
             Text(
-                "${pedido.tamano.etiqueta} · ${pedido.tipoEntrega.etiqueta} · ${formatearFechaHora(pedido.fechaCreacion)}",
+                "${pedido.tamano.etiqueta} · ${pedido.tipoEntrega.etiqueta} · " +
+                        "${formatearFechaHora(pedido.fechaCreacion)} (${tiempoTranscurrido(pedido.fechaCreacion, ahora)})",
                 style = MaterialTheme.typography.bodySmall
             )
             pedido.notas?.let { Text("Notas: $it", style = MaterialTheme.typography.bodySmall) }
@@ -238,17 +290,18 @@ fun TarjetaPedido(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    // Compartir siempre está disponible, en cualquier estado.
                     if (alCompartir != null) {
                         IconButton(onClick = alCompartir) {
                             Icon(Icons.Default.Share, contentDescription = "Compartir pedido")
                         }
                     }
                     Spacer(Modifier.weight(1f))
-                    if (mostrarCancelar) {
-                        OutlinedButton(onClick = alCancelar!!) { Text("Cancelar") }
+                    if (mostrarCancelar && alCancelar != null) {
+                        OutlinedButton(onClick = alCancelar) { Text("Cancelar") }
                     }
-                    if (mostrarAvanzar) {
-                        FilledTonalButton(onClick = alAvanzarEstado!!) { Text("Pasar a ${siguiente!!.etiqueta}") }
+                    if (mostrarAvanzar && alAvanzarEstado != null && siguiente != null) {
+                        FilledTonalButton(onClick = alAvanzarEstado) { Text("Pasar a ${siguiente.etiqueta}") }
                     }
                 }
             }
@@ -302,29 +355,40 @@ fun TarjetaEstadisticas(estadisticas: EstadisticasVentas) {
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text("Estadísticas de ventas", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+
+            // Tres indicadores principales, repartidos en partes iguales.
             Row(Modifier.fillMaxWidth()) {
                 DatoEstadistica(formatearPrecio(estadisticas.totalRecaudado), "Recaudado", Modifier.weight(1f))
                 DatoEstadistica("${estadisticas.cantidadPedidos}", "Pedidos", Modifier.weight(1f))
                 DatoEstadistica(formatearPrecio(estadisticas.ticketPromedio), "Ticket promedio", Modifier.weight(1f))
             }
+
             Row(Modifier.fillMaxWidth()) {
                 Text("Pendientes: ${estadisticas.pendientes}", modifier = Modifier.weight(1f))
                 Text("Entregados: ${estadisticas.entregados}")
             }
+
             HorizontalDivider()
+
             Text(
                 "Unidades vendidas por producto (${estadisticas.unidadesTotales})",
                 style = MaterialTheme.typography.titleSmall
             )
+            // La barra más larga es la del más vendido.
             val maximo = estadisticas.unidadesPorProducto.firstOrNull()?.second ?: 1
             estadisticas.unidadesPorProducto.forEach { (producto, unidades) ->
                 BarraProducto(producto, unidades, maximo)
             }
-            estadisticas.masVendido?.let { Text("⭐ Más vendido: $it", fontWeight = FontWeight.Bold) }
+
+            estadisticas.masVendido?.let {
+                Text("⭐ Más vendido: $it", fontWeight = FontWeight.Bold)
+            }
         }
     }
 }
@@ -355,7 +419,9 @@ fun BarraProducto(producto: String, unidades: Int, maximo: Int) {
         )
         LinearProgressIndicator(
             progress = { unidades.toFloat() / maximo },
-            modifier = Modifier.weight(1f).height(8.dp)
+            modifier = Modifier
+                .weight(1f)
+                .height(8.dp)
         )
         Text(
             "$unidades",
@@ -386,7 +452,8 @@ fun PantallaPedidosPreview() {
                 null, "", OrdenPedidos.RECIENTES, contarPorEstado(pedidos), pedidos.size, {}, {}, {}
             ),
             alEditar = { _, _, _, _ -> },
-            alEliminar = {}
+            alEliminar = {},
+            alVerSeguimiento = {}
         )
     }
 }

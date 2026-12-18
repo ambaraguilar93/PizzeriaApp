@@ -6,13 +6,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.miempresa.pizzeriaapp.modelo.Cliente
 import com.miempresa.pizzeriaapp.modelo.EstadoPedido
+import com.miempresa.pizzeriaapp.modelo.EventoPedido
 import com.miempresa.pizzeriaapp.modelo.Pedido
 import com.miempresa.pizzeriaapp.modelo.Producto
 import com.miempresa.pizzeriaapp.modelo.TamanoPizza
 import com.miempresa.pizzeriaapp.modelo.TipoEntrega
 import com.miempresa.pizzeriaapp.negocio.EstadisticasVentas
+import com.miempresa.pizzeriaapp.negocio.EtapaSeguimiento
 import com.miempresa.pizzeriaapp.negocio.OrdenClientes
 import com.miempresa.pizzeriaapp.negocio.OrdenPedidos
+import com.miempresa.pizzeriaapp.negocio.armarSeguimiento
 import com.miempresa.pizzeriaapp.negocio.calcularEstadisticas
 import com.miempresa.pizzeriaapp.negocio.contarPorEstado
 import com.miempresa.pizzeriaapp.negocio.filtrarClientes
@@ -22,6 +25,16 @@ import com.miempresa.pizzeriaapp.repositorio.PedidoRepositorio
 import com.miempresa.pizzeriaapp.repositorio.ProductoRepositorio
 import com.miempresa.pizzeriaapp.util.Resultado
 import kotlinx.coroutines.launch
+
+// Historial abierto en el diálogo de seguimiento.
+data class HistorialPedido(
+    val pedido: Pedido,
+    val eventos: List<EventoPedido> = emptyList(),
+    val cargando: Boolean = true,
+    val error: String? = null
+) {
+    val seguimiento: List<EtapaSeguimiento> get() = armarSeguimiento(pedido, eventos)
+}
 
 // Estado de las pantallas de consulta (Clientes, Pedidos y Productos).
 data class EstadoConsulta(
@@ -36,20 +49,24 @@ data class EstadoConsulta(
     val filtroEstado: EstadoPedido? = null,
     val busquedaPedidos: String = "",
     val ordenPedidos: OrdenPedidos = OrdenPedidos.RECIENTES,
+    val filtroEntrega: TipoEntrega? = null,
+    val soloHoy: Boolean = false,
+    // Seguimiento abierto (null = diálogo cerrado).
+    val historial: HistorialPedido? = null,
     // Filtros de clientes.
     val busquedaClientes: String = "",
     val ordenClientes: OrdenClientes = OrdenClientes.NOMBRE
 ) {
     // Lo que se muestra en pantalla: la lista completa ya filtrada y ordenada.
     val pedidosVisibles: List<Pedido>
-        get() = filtrarPedidos(pedidos, filtroEstado, busquedaPedidos, ordenPedidos)
+        get() = filtrarPedidos(pedidos, filtroEstado, busquedaPedidos, ordenPedidos, filtroEntrega, soloHoy)
     val conteoPorEstado: Map<EstadoPedido, Int>
         get() = contarPorEstado(pedidos)
     val clientesVisibles: List<Cliente>
         get() = filtrarClientes(clientes, busquedaClientes, ordenClientes)
 }
 
-// Carga los datos de las listas y gestiona la edición, eliminación y filtros.
+// Carga los datos de las listas y gestiona edición, eliminación, filtros y seguimiento.
 class ConsultaViewModel(
     private val clienteRepositorio: ClienteRepositorio,
     private val pedidoRepositorio: PedidoRepositorio,
@@ -130,6 +147,23 @@ class ConsultaViewModel(
         _estado.value = estadoActual.copy(ordenPedidos = orden)
     }
 
+    fun filtrarPorEntrega(tipo: TipoEntrega?) {
+        _estado.value = estadoActual.copy(filtroEntrega = tipo)
+    }
+
+    fun alternarSoloHoy() {
+        _estado.value = estadoActual.copy(soloHoy = !estadoActual.soloHoy)
+    }
+
+    fun limpiarFiltrosPedidos() {
+        _estado.value = estadoActual.copy(
+            filtroEstado = null,
+            busquedaPedidos = "",
+            filtroEntrega = null,
+            soloHoy = false
+        )
+    }
+
     fun buscarClientes(texto: String) {
         _estado.value = estadoActual.copy(busquedaClientes = texto)
     }
@@ -198,6 +232,42 @@ class ConsultaViewModel(
             )
         }
 
+    // ---------- Seguimiento e historial ----------
+
+    fun abrirHistorial(pedido: Pedido) = cargarHistorial(pedido, silencioso = false)
+
+    // Lo llama el diálogo cada pocos segundos (seguimiento en tiempo real), sin mostrar indicador.
+    fun refrescarHistorial() {
+        val abierto = estadoActual.historial ?: return
+        val pedido = estadoActual.pedidos.find { it.id == abierto.pedido.id } ?: abierto.pedido
+        cargarHistorial(pedido, silencioso = true)
+    }
+
+    fun cerrarHistorial() {
+        _estado.value = estadoActual.copy(historial = null)
+    }
+
+    private fun cargarHistorial(pedido: Pedido, silencioso: Boolean) {
+        if (!silencioso) _estado.value = estadoActual.copy(historial = HistorialPedido(pedido))
+        viewModelScope.launch {
+            val resultado = pedidoRepositorio.obtenerHistorial(pedido.id)
+            // Si el diálogo se cerró mientras se cargaba, no se hace nada.
+            val abierto = estadoActual.historial
+            if (abierto == null || abierto.pedido.id != pedido.id) return@launch
+            _estado.value = estadoActual.copy(
+                historial = when (resultado) {
+                    is Resultado.Exito -> abierto.copy(
+                        pedido = pedido,
+                        eventos = resultado.valor,
+                        cargando = false,
+                        error = null
+                    )
+                    is Resultado.Error -> abierto.copy(cargando = false, error = resultado.mensaje)
+                }
+            )
+        }
+    }
+
     // ---------- Apoyo ----------
 
     // Reemplaza el pedido modificado dentro de la lista y recalcula las estadísticas.
@@ -222,6 +292,10 @@ class ConsultaViewModel(
                         mensaje = mensajeExito(actualizado)
                     )
                     alTerminar(actualizado)
+                    // Si el seguimiento de este pedido está abierto, se actualiza al instante.
+                    if (estadoActual.historial?.pedido?.id == actualizado.id) {
+                        cargarHistorial(actualizado, silencioso = true)
+                    }
                 }
                 is Resultado.Error -> _estado.value = estadoActual.copy(
                     procesando = false,

@@ -13,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 
 // Largo máximo de las notas de un pedido (formulario y edición).
 internal const val MAX_NOTAS_PEDIDO = 100
@@ -120,4 +121,16 @@ fun DialogoConfirmacion(
         },
         dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } }
     )
+}
+
+// Hora actual que se actualiza sola cada cierto tiempo (para los textos "hace X min").
+@Composable
+fun rememberAhora(intervaloMs: Long = 30_000L): Long {
+    val ahora by produceState(System.currentTimeMillis(), intervaloMs) {
+        while (true) {
+            delay(intervaloMs)
+            value = System.currentTimeMillis()
+        }
+    }
+    return ahora
 }

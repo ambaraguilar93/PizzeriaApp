@@ -40,6 +40,7 @@ import com.miempresa.pizzeriaapp.componentes.escucharWifi
 import com.miempresa.pizzeriaapp.modelo.Pedido
 import com.miempresa.pizzeriaapp.ui.theme.PizzeriaAppTheme
 import com.miempresa.pizzeriaapp.view.BarraSuperior
+import com.miempresa.pizzeriaapp.view.DialogoSeguimiento
 import com.miempresa.pizzeriaapp.view.FiltrosPedidos
 import com.miempresa.pizzeriaapp.view.PantallaNuevoPedido
 import com.miempresa.pizzeriaapp.view.PantallaPedidos
@@ -54,7 +55,7 @@ class PedidosActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (!exigirSesionPersonal()) return
+        if (!exigirSesionPersonal()) return   // sin sesión del personal → login
         enableEdgeToEdge()
 
         val pantallaInicial = intent.pantallaSolicitada() ?: Pantalla.PEDIDOS
@@ -200,10 +201,16 @@ fun AppPedidos(
                                 total = estadoConsulta.pedidos.size,
                                 alFiltrar = consultaViewModel::filtrarPorEstado,
                                 alBuscar = consultaViewModel::buscarPedidos,
-                                alOrdenar = consultaViewModel::ordenarPedidos
+                                alOrdenar = consultaViewModel::ordenarPedidos,
+                                entrega = estadoConsulta.filtroEntrega,
+                                soloHoy = estadoConsulta.soloHoy,
+                                alFiltrarEntrega = consultaViewModel::filtrarPorEntrega,
+                                alAlternarHoy = consultaViewModel::alternarSoloHoy,
+                                alLimpiar = consultaViewModel::limpiarFiltrosPedidos
                             ),
                             alEditar = consultaViewModel::editarPedido,
-                            alEliminar = consultaViewModel::eliminarPedido
+                            alEliminar = consultaViewModel::eliminarPedido,
+                            alVerSeguimiento = consultaViewModel::abrirHistorial
                         )
                     } else {
                         PantallaNuevoPedido(
@@ -221,6 +228,7 @@ fun AppPedidos(
                 }
             }
 
+            // Indicador de progreso mientras se cargan los datos.
             AnimatedVisibility(
                 visible = cargando,
                 enter = fadeIn(),
@@ -228,6 +236,15 @@ fun AppPedidos(
                 modifier = Modifier.align(Alignment.Center)
             ) {
                 IndicadorCarga(pantalla.mensajeCarga)
+            }
+
+            // Seguimiento en tiempo real del pedido elegido (se abre con el botón ⓘ).
+            estadoConsulta.historial?.let { historial ->
+                DialogoSeguimiento(
+                    historial = historial,
+                    alRefrescar = consultaViewModel::refrescarHistorial,
+                    alCerrar = consultaViewModel::cerrarHistorial
+                )
             }
         }
     }
