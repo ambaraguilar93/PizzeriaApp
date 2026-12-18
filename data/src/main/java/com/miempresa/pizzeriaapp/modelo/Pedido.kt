@@ -25,12 +25,29 @@ enum class EstadoPedido(val etiqueta: String) {
         get() = this == EN_PREPARACION || this == LISTO
 }
 
+// Tamaño de las pizzas del pedido.
+enum class TamanoPizza(val etiqueta: String) {
+    PERSONAL("Personal"),
+    MEDIANA("Mediana"),
+    FAMILIAR("Familiar")
+}
+
+// Cómo recibe el cliente su pedido.
+enum class TipoEntrega(val etiqueta: String) {
+    DESPACHO("Despacho a domicilio"),
+    RETIRO("Retiro en local")
+}
+
 class Pedido(
     val id: Int,
     val cliente: Cliente,
     val productos: List<Producto>,
     val notas: String? = null,
-    estadoInicial: EstadoPedido = EstadoPedido.EN_PREPARACION
+    estadoInicial: EstadoPedido = EstadoPedido.EN_PREPARACION,
+    val tamano: TamanoPizza = TamanoPizza.MEDIANA,
+    val tipoEntrega: TipoEntrega = TipoEntrega.DESPACHO,
+    val fechaCreacion: Long = System.currentTimeMillis(),
+    repartidorInicial: Repartidor? = null
 ) {
     companion object {
         const val ID_COMBINADO = 0
@@ -43,7 +60,7 @@ class Pedido(
     var estado: EstadoPedido = estadoInicial
         private set
     // Se asigna cuando el pedido sale a reparto.
-    var repartidor: Repartidor? = null
+    var repartidor: Repartidor? = repartidorInicial
         private set
 
     fun asignarRepartidor(nuevo: Repartidor) {
