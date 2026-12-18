@@ -3,6 +3,7 @@ package com.miempresa.pizzeriaapp
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.miempresa.pizzeriaapp.viewmodel.ConsultaViewModel
+import com.miempresa.pizzeriaapp.viewmodel.LoginViewModel
 import com.miempresa.pizzeriaapp.viewmodel.MainViewModel
 import com.miempresa.pizzeriaapp.viewmodel.RegistroViewModel
 import com.miempresa.pizzeriaapp.viewmodel.RepartidoresViewModel
@@ -38,4 +39,8 @@ val repartidoresViewModelFactory = viewModelFactory {
     initializer {
         RepartidoresViewModel(Dependencias.repartidorRepositorio, Dependencias.pedidoRepositorio)
     }
+}
+
+val loginViewModelFactory = viewModelFactory {
+    initializer { LoginViewModel(Dependencias.autenticacionRepositorio) }
 }

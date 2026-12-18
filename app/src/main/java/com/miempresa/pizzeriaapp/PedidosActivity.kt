@@ -53,6 +53,7 @@ class PedidosActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!exigirSesionPersonal()) return
         enableEdgeToEdge()
 
         val pantallaInicial = intent.pantallaSolicitada() ?: Pantalla.PEDIDOS

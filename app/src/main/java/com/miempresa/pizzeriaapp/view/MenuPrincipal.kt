@@ -14,6 +14,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.miempresa.pizzeriaapp.viewmodel.Pantalla
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.ui.platform.LocalContext
+import com.miempresa.pizzeriaapp.SesionActual
+import com.miempresa.pizzeriaapp.cerrarSesion
 
 // Opciones del menú, las pantallas que lleva, cómo se llaman y su ícono.
 data class OpcionMenu(val pantalla: Pantalla, val etiqueta: String, val icono: ImageVector)
@@ -51,10 +56,11 @@ fun BarraSuperior(
     )
 }
 
-// Botón que abre el DropdownMenu con las funcionalidades principales.
+// Botón que abre el DropdownMenu con las funcionalidades principales y el cierre de sesión.
 @Composable
 fun MenuPrincipal(pantallaActual: Pantalla, alElegir: (Pantalla) -> Unit) {
     var abierto by remember { mutableStateOf(false) }
+    val context = LocalContext.current
 
     Box {
         IconButton(onClick = { abierto = true }) {
@@ -73,6 +79,24 @@ fun MenuPrincipal(pantallaActual: Pantalla, alElegir: (Pantalla) -> Unit) {
                     enabled = opcion.pantalla != pantallaActual
                 )
             }
+            HorizontalDivider()
+            // Quién tiene la sesión abierta (solo informativo).
+            SesionActual.sesion?.let { sesion ->
+                DropdownMenuItem(
+                    text = { Text(sesion.nombre) },
+                    leadingIcon = { Icon(Icons.Default.AccountCircle, contentDescription = null) },
+                    onClick = {},
+                    enabled = false
+                )
+            }
+            DropdownMenuItem(
+                text = { Text("Cerrar sesión") },
+                leadingIcon = { Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null) },
+                onClick = {
+                    abierto = false
+                    cerrarSesion(context)
+                }
+            )
         }
     }
 }
