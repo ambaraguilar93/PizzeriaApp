@@ -6,6 +6,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.miempresa.pizzeriaapp.modelo.Cliente
 import com.miempresa.pizzeriaapp.modelo.Producto
+import com.miempresa.pizzeriaapp.modelo.TamanoPizza
+import com.miempresa.pizzeriaapp.modelo.TipoEntrega
 import com.miempresa.pizzeriaapp.negocio.Totales
 import com.miempresa.pizzeriaapp.negocio.calcularTotales
 import com.miempresa.pizzeriaapp.negocio.expandirCantidades
@@ -72,13 +74,14 @@ class RegistroViewModel(
         direccion: String,
         telefono: String,
         correo: String,
+        preferencias: String,
         alRegistrar: (mensaje: String) -> Unit
     ) {
         if (estadoActual.guardando) return
         _estado.value = estadoActual.copy(guardando = true, mensaje = null)
 
         viewModelScope.launch {
-            when (val resultado = clienteRepositorio.registrarCliente(nombre, direccion, telefono, correo)) {
+            when (val resultado = clienteRepositorio.registrarCliente(nombre, direccion, telefono, correo, preferencias)) {
                 is Resultado.Exito -> {
                     _estado.value = estadoActual.copy(guardando = false)
                     alRegistrar("Cliente ${resultado.valor.nombre} registrado.")
@@ -95,13 +98,15 @@ class RegistroViewModel(
         cliente: Cliente?,
         cantidades: Map<Producto, Int>,
         notas: String,
+        tamano: TamanoPizza,
+        tipoEntrega: TipoEntrega,
         alCrear: (mensaje: String) -> Unit
     ) {
         if (estadoActual.guardando) return
         _estado.value = estadoActual.copy(guardando = true, mensaje = null)
 
         viewModelScope.launch {
-            when (val resultado = pedidoRepositorio.crearPedido(cliente, cantidades, notas)) {
+            when (val resultado = pedidoRepositorio.crearPedido(cliente, cantidades, notas, tamano, tipoEntrega)) {
                 is Resultado.Exito -> {
                     _estado.value = estadoActual.copy(guardando = false)
                     val pedido = resultado.valor

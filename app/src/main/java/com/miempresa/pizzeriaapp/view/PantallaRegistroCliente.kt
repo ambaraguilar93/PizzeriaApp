@@ -8,6 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
@@ -32,7 +33,7 @@ internal val ANCHO_MAXIMO_FORMULARIO = 600.dp
 @Composable
 fun PantallaRegistroCliente(
     mensaje: String?,
-    alGuardar: (nombre: String, direccion: String, telefono: String, correo: String) -> Unit,
+    alGuardar: (nombre: String, direccion: String, telefono: String, correo: String, preferencias: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     // (rememberSaveable) lo escrito no se pierde si se gira el teléfono.
@@ -40,6 +41,7 @@ fun PantallaRegistroCliente(
     var direccion by rememberSaveable { mutableStateOf("") }
     var telefono by rememberSaveable { mutableStateOf("") }
     var correo by rememberSaveable { mutableStateOf("") }
+    var preferencias by rememberSaveable { mutableStateOf("") }
 
     // Se recalculan cada vez que el usuario escribe (en cada recomposición).
     val errorNombre = validarNombre(nombre)
@@ -73,12 +75,21 @@ fun PantallaRegistroCliente(
                 ayuda = "Ej: nombre@correo.cl",
                 tipoTeclado = KeyboardType.Email
             )
+            OutlinedTextField(
+                value = preferencias,
+                onValueChange = { if (it.length <= MAX_NOTAS_PEDIDO) preferencias = it },
+                label = { Text("Preferencias de compra (opcional)") },
+                placeholder = { Text("Ej: masa delgada, sin cebolla") },
+                leadingIcon = { Icon(Icons.Default.Favorite, contentDescription = null) },
+                supportingText = { Text("${preferencias.length}/$MAX_NOTAS_PEDIDO") },
+                modifier = Modifier.fillMaxWidth()
+            )
 
             mensaje?.let { MensajeEstado(it) }
 
             // El botón solo se activa cuando todos los datos son válidos.
             Button(
-                onClick = { alGuardar(nombre, direccion, telefono, correo) },
+                onClick = { alGuardar(nombre, direccion, telefono, correo, preferencias) },
                 enabled = formularioValido,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -99,7 +110,7 @@ fun PantallaRegistroCliente(
 
 // Campo de texto que muestra en vivo si el dato es válido o no.
 @Composable
-private fun CampoValidado(
+internal fun CampoValidado(
     valor: String,
     alCambiar: (String) -> Unit,
     etiqueta: String,
@@ -143,7 +154,7 @@ fun PantallaRegistroClientePreview() {
     PizzeriaAppTheme {
         PantallaRegistroCliente(
             mensaje = "Error: El correo 'camila@correo.cl' ya está registrado.",
-            alGuardar = { _, _, _, _ -> }
+            alGuardar = { _, _, _, _, _ -> }
         )
     }
 }

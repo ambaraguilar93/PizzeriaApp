@@ -1,10 +1,19 @@
 package com.miempresa.pizzeriaapp.view
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -15,22 +24,30 @@ import androidx.compose.ui.unit.dp
 import com.miempresa.pizzeriaapp.modelo.Cliente
 import com.miempresa.pizzeriaapp.modelo.EstadoPedido
 import com.miempresa.pizzeriaapp.modelo.Pedido
+import com.miempresa.pizzeriaapp.modelo.TamanoPizza
+import com.miempresa.pizzeriaapp.modelo.TipoEntrega
 import com.miempresa.pizzeriaapp.modelo.crearCatalogo
 import com.miempresa.pizzeriaapp.negocio.EstadisticasVentas
+import com.miempresa.pizzeriaapp.negocio.OrdenPedidos
 import com.miempresa.pizzeriaapp.negocio.calcularEstadisticas
+import com.miempresa.pizzeriaapp.negocio.contarPorEstado
 import com.miempresa.pizzeriaapp.ui.theme.PizzeriaAppTheme
+import com.miempresa.pizzeriaapp.util.formatearFechaHora
 import com.miempresa.pizzeriaapp.util.formatearPrecio
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 
-// Lista de pedidos con estadísticas y botones para avanzar, cancelar y compartir.
+// Controles de filtro de la lista (los valores vienen del ConsultaViewModel).
+data class FiltrosPedidos(
+    val estado: EstadoPedido?,
+    val busqueda: String,
+    val orden: OrdenPedidos,
+    val conteo: Map<EstadoPedido, Int>,
+    val total: Int,
+    val alFiltrar: (EstadoPedido?) -> Unit,
+    val alBuscar: (String) -> Unit,
+    val alOrdenar: (OrdenPedidos) -> Unit
+)
+
+// Lista de pedidos con estadísticas, filtros y acciones sobre cada pedido.
 @Composable
 fun PantallaPedidos(
     pedidos: List<Pedido>,
@@ -40,15 +57,24 @@ fun PantallaPedidos(
     alCancelar: (Pedido) -> Unit,
     alCompartir: (Pedido) -> Unit = {},
     idDestacado: Int? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    filtros: FiltrosPedidos? = null,
+    alEditar: ((pedido: Pedido, notas: String, tamano: TamanoPizza, tipoEntrega: TipoEntrega) -> Unit)? = null,
+    alEliminar: ((Pedido) -> Unit)? = null
 ) {
     val estadoLista = rememberLazyListState()
     var yaSeDesplazo by rememberSaveable { mutableStateOf(false) }
+    var pedidoEditando by remember { mutableStateOf<Pedido?>(null) }
+    var pedidoEliminando by remember { mutableStateOf<Pedido?>(null) }
+
+    // Hay pedidos registrados (aunque el filtro no muestre ninguno).
+    val hayPedidos = (filtros?.total ?: pedidos.size) > 0
+    val mostrarEstadisticas = hayPedidos && estadisticas != null
 
     LaunchedEffect(pedidos) {
         val posicion = pedidos.indexOfFirst { it.id == idDestacado }
         if (!yaSeDesplazo && posicion >= 0) {
-            val antes = (if (estadisticas != null) 1 else 0) + (if (mensaje != null) 1 else 0)
+            val antes = listOf(mostrarEstadisticas, filtros != null, mensaje != null).count { it }
             estadoLista.animateScrollToItem(antes + posicion)
             yaSeDesplazo = true
         }
@@ -57,17 +83,20 @@ fun PantallaPedidos(
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         state = estadoLista,
-        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 160.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Las estadísticas llegan calculadas desde ConsultaViewModel.
-        if (pedidos.isNotEmpty() && estadisticas != null) {
-            item { TarjetaEstadisticas(estadisticas) }
+        // Las estadísticas siempre consideran todos los pedidos, no solo los filtrados.
+        if (mostrarEstadisticas && estadisticas != null) {
+            item(key = "estadisticas") { TarjetaEstadisticas(estadisticas) }
         }
-        mensaje?.let { item { MensajeEstado(it) } }
+        filtros?.let { f -> item(key = "filtros") { BarraFiltrosPedidos(f, mostrados = pedidos.size) } }
+        mensaje?.let { item(key = "mensaje") { MensajeEstado(it) } }
 
         if (pedidos.isEmpty()) {
-            item { Text("Aún no hay pedidos registrados.") }
+            item(key = "vacio") {
+                Text(if (hayPedidos) "No hay pedidos que coincidan con los filtros." else "Aún no hay pedidos registrados.")
+            }
         }
         items(pedidos, key = { it.id }) { pedido ->
             TarjetaPedido(
@@ -76,8 +105,68 @@ fun PantallaPedidos(
                 destacado = pedido.id == idDestacado,
                 alAvanzarEstado = { alAvanzarEstado(pedido) },
                 alCancelar = { alCancelar(pedido) },
-                alCompartir = { alCompartir(pedido) }
+                alCompartir = { alCompartir(pedido) },
+                alEditar = alEditar?.let { { pedidoEditando = pedido } },
+                alEliminar = alEliminar?.let { { pedidoEliminando = pedido } },
+                modifier = Modifier.animateItem()
             )
+        }
+    }
+
+    pedidoEditando?.let { pedido ->
+        DialogoEditarPedido(
+            pedido = pedido,
+            alGuardar = { notas, tamano, entrega ->
+                alEditar?.invoke(pedido, notas, tamano, entrega)
+                pedidoEditando = null
+            },
+            alCancelar = { pedidoEditando = null }
+        )
+    }
+    pedidoEliminando?.let { pedido ->
+        DialogoConfirmacion(
+            titulo = "Eliminar pedido",
+            texto = "¿Eliminar el pedido N° ${pedido.id} de ${pedido.cliente.nombre}? " +
+                    "También se borrará su historial. Esta acción no se puede deshacer.",
+            textoConfirmar = "Eliminar",
+            alConfirmar = {
+                alEliminar?.invoke(pedido)
+                pedidoEliminando = null
+            },
+            alCancelar = { pedidoEliminando = null }
+        )
+    }
+}
+
+// Búsqueda + categorías por estado (con cantidad) + orden.
+@Composable
+private fun BarraFiltrosPedidos(filtros: FiltrosPedidos, mostrados: Int) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        CampoBusqueda(filtros.busqueda, filtros.alBuscar, "Buscar por N°, cliente o producto")
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(
+                selected = filtros.estado == null,
+                onClick = { filtros.alFiltrar(null) },
+                label = { Text("Todos (${filtros.total})") }
+            )
+            EstadoPedido.entries.forEach { estado ->
+                FilterChip(
+                    selected = filtros.estado == estado,
+                    onClick = { filtros.alFiltrar(estado) },
+                    label = { Text("${estado.etiqueta} (${filtros.conteo[estado] ?: 0})") }
+                )
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Mostrando $mostrados de ${filtros.total}",
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f)
+            )
+            SelectorOrden(OrdenPedidos.entries, filtros.orden, { it.etiqueta }, filtros.alOrdenar)
         }
     }
 }
@@ -90,29 +179,55 @@ fun TarjetaPedido(
     destacado: Boolean = false,
     alAvanzarEstado: (() -> Unit)? = null,
     alCancelar: (() -> Unit)? = null,
-    alCompartir: (() -> Unit)? = null
+    alCompartir: (() -> Unit)? = null,
+    alEditar: (() -> Unit)? = null,
+    alEliminar: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
 ) {
     OutlinedCard(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         // El pedido abierto desde un enlace se marca con un borde más grueso y de color.
         border = if (destacado) BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
         else CardDefaults.outlinedCardBorder()
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Text("Pedido N° ${pedido.id} — ${pedido.cliente.nombre}", fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Pedido N° ${pedido.id} — ${pedido.cliente.nombre}",
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                // Editar y eliminar solo aparecen cuando la acción está permitida.
+                if (alEditar != null && pedido.sePuedeEditar) {
+                    IconButton(onClick = alEditar) {
+                        Icon(Icons.Default.Edit, contentDescription = "Editar pedido N° ${pedido.id}")
+                    }
+                }
+                if (alEliminar != null && pedido.sePuedeEliminar) {
+                    IconButton(onClick = alEliminar) {
+                        Icon(
+                            Icons.Default.Delete,
+                            contentDescription = "Eliminar pedido N° ${pedido.id}",
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
             Text(pedido.resumenProductos(), style = MaterialTheme.typography.bodySmall)
+            Text(
+                "${pedido.tamano.etiqueta} · ${pedido.tipoEntrega.etiqueta} · ${formatearFechaHora(pedido.fechaCreacion)}",
+                style = MaterialTheme.typography.bodySmall
+            )
             pedido.notas?.let { Text("Notas: $it", style = MaterialTheme.typography.bodySmall) }
             Text("Estado: ${estado.etiqueta}")
             pedido.repartidor?.let { Text("Repartidor: ${it.nombre} (${it.vehiculo})") }
             Text("Total: ${formatearPrecio(pedido.calcularTotal())}")
 
-            // Cada botón aparece solo si la acción es posible en el estado actual.
-            val siguiente = estado.siguiente
+            // El siguiente estado depende del tipo de entrega (retiro no pasa por "En camino").
+            val siguiente = pedido.siguienteEstado
             val mostrarCancelar = alCancelar != null && estado.sePuedeCancelar
             val mostrarAvanzar = alAvanzarEstado != null && siguiente != null
 
@@ -123,23 +238,60 @@ fun TarjetaPedido(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Compartir siempre está disponible, en cualquier estado.
                     if (alCompartir != null) {
                         IconButton(onClick = alCompartir) {
                             Icon(Icons.Default.Share, contentDescription = "Compartir pedido")
                         }
                     }
                     Spacer(Modifier.weight(1f))
-                    if (alCancelar != null && estado.sePuedeCancelar) {
-                        OutlinedButton(onClick = alCancelar) { Text("Cancelar") }
+                    if (mostrarCancelar) {
+                        OutlinedButton(onClick = alCancelar!!) { Text("Cancelar") }
                     }
-                    if (alAvanzarEstado != null && siguiente != null) {
-                        FilledTonalButton(onClick = alAvanzarEstado) { Text("Pasar a ${siguiente.etiqueta}") }
+                    if (mostrarAvanzar) {
+                        FilledTonalButton(onClick = alAvanzarEstado!!) { Text("Pasar a ${siguiente!!.etiqueta}") }
                     }
                 }
             }
         }
     }
+}
+
+// Diálogo para editar tamaño, entrega y notas.
+@Composable
+private fun DialogoEditarPedido(
+    pedido: Pedido,
+    alGuardar: (notas: String, tamano: TamanoPizza, tipoEntrega: TipoEntrega) -> Unit,
+    alCancelar: () -> Unit
+) {
+    var notas by rememberSaveable { mutableStateOf(pedido.notas.orEmpty()) }
+    var tamano by rememberSaveable { mutableStateOf(pedido.tamano) }
+    var entrega by rememberSaveable { mutableStateOf(pedido.tipoEntrega) }
+    val huboCambios = notas.trim() != pedido.notas.orEmpty() ||
+            tamano != pedido.tamano || entrega != pedido.tipoEntrega
+
+    AlertDialog(
+        onDismissRequest = alCancelar,
+        title = { Text("Editar pedido N° ${pedido.id}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Tamaño", style = MaterialTheme.typography.labelLarge)
+                SelectorChips(TamanoPizza.entries, tamano, { it.etiqueta }, { tamano = it })
+                Text("Entrega", style = MaterialTheme.typography.labelLarge)
+                SelectorChips(TipoEntrega.entries, entrega, { it.etiqueta }, { entrega = it })
+                OutlinedTextField(
+                    value = notas,
+                    onValueChange = { if (it.length <= MAX_NOTAS_PEDIDO) notas = it },
+                    label = { Text("Notas") },
+                    supportingText = { Text("${notas.length}/$MAX_NOTAS_PEDIDO") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { alGuardar(notas, tamano, entrega) }, enabled = huboCambios) { Text("Guardar") }
+        },
+        dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } }
+    )
 }
 
 // Tarjeta con el resumen de ventas.
@@ -150,40 +302,29 @@ fun TarjetaEstadisticas(estadisticas: EstadisticasVentas) {
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text("Estadísticas de ventas", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-
-            // Tres indicadores principales, repartidos en partes iguales.
             Row(Modifier.fillMaxWidth()) {
                 DatoEstadistica(formatearPrecio(estadisticas.totalRecaudado), "Recaudado", Modifier.weight(1f))
                 DatoEstadistica("${estadisticas.cantidadPedidos}", "Pedidos", Modifier.weight(1f))
                 DatoEstadistica(formatearPrecio(estadisticas.ticketPromedio), "Ticket promedio", Modifier.weight(1f))
             }
-
             Row(Modifier.fillMaxWidth()) {
                 Text("Pendientes: ${estadisticas.pendientes}", modifier = Modifier.weight(1f))
                 Text("Entregados: ${estadisticas.entregados}")
             }
-
             HorizontalDivider()
-
             Text(
                 "Unidades vendidas por producto (${estadisticas.unidadesTotales})",
                 style = MaterialTheme.typography.titleSmall
             )
-            // La barra más larga es la del más vendido.
             val maximo = estadisticas.unidadesPorProducto.firstOrNull()?.second ?: 1
             estadisticas.unidadesPorProducto.forEach { (producto, unidades) ->
                 BarraProducto(producto, unidades, maximo)
             }
-
-            estadisticas.masVendido?.let {
-                Text("⭐ Más vendido: $it", fontWeight = FontWeight.Bold)
-            }
+            estadisticas.masVendido?.let { Text("⭐ Más vendido: $it", fontWeight = FontWeight.Bold) }
         }
     }
 }
@@ -214,9 +355,7 @@ fun BarraProducto(producto: String, unidades: Int, maximo: Int) {
         )
         LinearProgressIndicator(
             progress = { unidades.toFloat() / maximo },
-            modifier = Modifier
-                .weight(1f)
-                .height(8.dp)
+            modifier = Modifier.weight(1f).height(8.dp)
         )
         Text(
             "$unidades",
@@ -242,7 +381,12 @@ fun PantallaPedidosPreview() {
             estadisticas = calcularEstadisticas(pedidos),
             mensaje = null,
             alAvanzarEstado = {},
-            alCancelar = {}
+            alCancelar = {},
+            filtros = FiltrosPedidos(
+                null, "", OrdenPedidos.RECIENTES, contarPorEstado(pedidos), pedidos.size, {}, {}, {}
+            ),
+            alEditar = { _, _, _, _ -> },
+            alEliminar = {}
         )
     }
 }

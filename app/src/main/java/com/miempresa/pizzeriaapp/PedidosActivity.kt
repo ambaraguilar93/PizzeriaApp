@@ -40,6 +40,7 @@ import com.miempresa.pizzeriaapp.componentes.escucharWifi
 import com.miempresa.pizzeriaapp.modelo.Pedido
 import com.miempresa.pizzeriaapp.ui.theme.PizzeriaAppTheme
 import com.miempresa.pizzeriaapp.view.BarraSuperior
+import com.miempresa.pizzeriaapp.view.FiltrosPedidos
 import com.miempresa.pizzeriaapp.view.PantallaNuevoPedido
 import com.miempresa.pizzeriaapp.view.PantallaPedidos
 import com.miempresa.pizzeriaapp.viewmodel.ConsultaViewModel
@@ -184,13 +185,25 @@ fun AppPedidos(
                 ) {
                     if (opcion == Pantalla.PEDIDOS) {
                         PantallaPedidos(
-                            pedidos = estadoConsulta.pedidos,
+                            pedidos = estadoConsulta.pedidosVisibles,
                             estadisticas = estadoConsulta.estadisticas,
                             mensaje = estadoConsulta.mensaje ?: avisoEnlace,
                             alAvanzarEstado = { pedido -> consultaViewModel.avanzarEstado(pedido, alSalirAReparto) },
                             alCancelar = consultaViewModel::cancelarPedido,
                             alCompartir = alCompartir,
-                            idDestacado = idDestacado
+                            idDestacado = idDestacado,
+                            filtros = FiltrosPedidos(
+                                estado = estadoConsulta.filtroEstado,
+                                busqueda = estadoConsulta.busquedaPedidos,
+                                orden = estadoConsulta.ordenPedidos,
+                                conteo = estadoConsulta.conteoPorEstado,
+                                total = estadoConsulta.pedidos.size,
+                                alFiltrar = consultaViewModel::filtrarPorEstado,
+                                alBuscar = consultaViewModel::buscarPedidos,
+                                alOrdenar = consultaViewModel::ordenarPedidos
+                            ),
+                            alEditar = consultaViewModel::editarPedido,
+                            alEliminar = consultaViewModel::eliminarPedido
                         )
                     } else {
                         PantallaNuevoPedido(
@@ -198,8 +211,8 @@ fun AppPedidos(
                             catalogo = estadoRegistro.catalogo,
                             mensaje = estadoRegistro.mensaje,
                             calcularTotalesPedido = registroViewModel::calcularTotalesPedido,
-                            alCrearPedido = { cliente, cantidades, notas ->
-                                registroViewModel.crearPedido(cliente, cantidades, notas) { mensaje ->
+                            alCrearPedido = { cliente, cantidades, notas, tamano, tipoEntrega ->
+                                registroViewModel.crearPedido(cliente, cantidades, notas, tamano, tipoEntrega) { mensaje ->
                                     navegar(Pantalla.PEDIDOS, mensaje)
                                 }
                             }

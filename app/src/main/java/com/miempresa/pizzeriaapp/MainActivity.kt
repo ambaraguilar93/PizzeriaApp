@@ -175,18 +175,22 @@ fun AppPizzeria(
                             alIrA = { destino -> navegar(destino) }
                         )
                         Pantalla.CLIENTES -> PantallaClientes(
-                            clientes = estadoConsulta.clientes,
+                            clientes = estadoConsulta.clientesVisibles,
                             mensaje = estadoConsulta.mensaje,
-                            alRegistrarCliente = { navegar(Pantalla.REGISTRO_CLIENTE) }
+                            alRegistrarCliente = { navegar(Pantalla.REGISTRO_CLIENTE) },
+                            totalClientes = estadoConsulta.clientes.size,
+                            busqueda = estadoConsulta.busquedaClientes,
+                            orden = estadoConsulta.ordenClientes,
+                            alBuscar = consultaViewModel::buscarClientes,
+                            alOrdenar = consultaViewModel::ordenarClientes,
+                            alEditar = consultaViewModel::editarCliente,
+                            alEliminar = consultaViewModel::eliminarCliente
                         )
                         Pantalla.REGISTRO_CLIENTE -> PantallaRegistroCliente(
                             mensaje = estadoRegistro.mensaje,
-                            alGuardar = { nombre, direccion, telefono, correo ->
+                            alGuardar = { nombre, direccion, telefono, correo, preferencias ->
                                 registroViewModel.registrarCliente(
-                                    nombre,
-                                    direccion,
-                                    telefono,
-                                    correo
+                                    nombre, direccion, telefono, correo, preferencias
                                 ) { mensaje ->
                                     navegar(Pantalla.CLIENTES, mensaje)
                                 }
