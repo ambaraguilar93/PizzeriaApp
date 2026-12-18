@@ -34,8 +34,8 @@ class PantallaRegistroClienteTest {
             PizzeriaAppTheme {
                 PantallaRegistroCliente(
                     mensaje = null,
-                    alGuardar = { nombre, direccion, telefono, correo ->
-                        guardado = listOf(nombre, direccion, telefono, correo)
+                    alGuardar = { nombre, direccion, telefono, correo, preferencias ->
+                        guardado = listOf(nombre, direccion, telefono, correo, preferencias)
                     }
                 )
             }
@@ -44,7 +44,7 @@ class PantallaRegistroClienteTest {
 
     @Test
     fun alAbrir_elBotonGuardarEstaDesactivado() {
-        regla.onNodeWithText("Guardar cliente").assertIsNotEnabled()
+        regla.onNodeWithText("Guardar cliente").performScrollTo().assertIsNotEnabled()
     }
 
     @Test
@@ -52,7 +52,7 @@ class PantallaRegistroClienteTest {
         regla.onNodeWithText("Teléfono").performTextInput("98765")
 
         regla.onNodeWithText("Debe tener 10 dígitos, ej: 9876543210.").assertIsDisplayed()
-        regla.onNodeWithText("Guardar cliente").assertIsNotEnabled()
+        regla.onNodeWithText("Guardar cliente").performScrollTo().assertIsNotEnabled()
     }
 
     @Test
@@ -61,9 +61,13 @@ class PantallaRegistroClienteTest {
         regla.onNodeWithText("Dirección").performTextInput("Av. Matta 100")
         regla.onNodeWithText("Teléfono").performTextInput("9123456789")
         regla.onNodeWithText("Correo").performTextInput("ana@correo.cl")
+        regla.onNodeWithText("Preferencias de compra (opcional)").performScrollTo().performTextInput("Sin cebolla")
 
         regla.onNodeWithText("Guardar cliente").performScrollTo().assertIsEnabled().performClick()
 
-        assertEquals(listOf("Ana Pérez", "Av. Matta 100", "9123456789", "ana@correo.cl"), guardado)
+        assertEquals(
+            listOf("Ana Pérez", "Av. Matta 100", "9123456789", "ana@correo.cl", "Sin cebolla"),
+            guardado
+        )
     }
 }

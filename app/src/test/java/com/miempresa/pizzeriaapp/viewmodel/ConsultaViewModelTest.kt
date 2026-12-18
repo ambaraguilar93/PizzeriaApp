@@ -2,6 +2,7 @@ package com.miempresa.pizzeriaapp.viewmodel
 
 import androidx.arch.core.executor.testing.InstantTaskExecutorRule
 import com.miempresa.pizzeriaapp.modelo.EstadoPedido
+import com.miempresa.pizzeriaapp.modelo.Pedido
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -12,7 +13,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
-import com.miempresa.pizzeriaapp.modelo.Pedido
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ConsultaViewModelTest {
@@ -98,7 +98,8 @@ class ConsultaViewModelTest {
         advanceUntilIdle()
         val avisados = mutableListOf<Pedido>()
 
-        viewModel.avanzarEstado(pedido) { avisados.add(it) }
+        // Se nombra el parámetro porque avanzarEstado ahora recibe varios avisos.
+        viewModel.avanzarEstado(pedido, alSalirAReparto = { avisados.add(it) })
         advanceUntilIdle()
 
         assertEquals(listOf(pedido), avisados)
@@ -113,10 +114,24 @@ class ConsultaViewModelTest {
         advanceUntilIdle()
         val avisados = mutableListOf<Pedido>()
 
-        viewModel.avanzarEstado(viewModel.estado.value!!.pedidos.first()) { avisados.add(it) }
+        viewModel.avanzarEstado(viewModel.estado.value!!.pedidos.first(), alSalirAReparto = { avisados.add(it) })
         advanceUntilIdle()
 
         assertTrue(avisados.isEmpty())
+    }
+
+    // Condición 1 de notificaciones: todo cambio de estado avisa.
+    @Test
+    fun avanzarEstado_siempreAvisaElCambioDeEstado() = runTest {
+        val viewModel = crearViewModel()
+        viewModel.cargarPedidos()
+        advanceUntilIdle()
+        val cambios = mutableListOf<EstadoPedido>()
+
+        viewModel.avanzarEstado(viewModel.estado.value!!.pedidos.first(), alCambiarEstado = { cambios.add(it.estado) })
+        advanceUntilIdle()
+
+        assertEquals(listOf(EstadoPedido.LISTO), cambios)
     }
 
     @Test
@@ -151,5 +166,18 @@ class ConsultaViewModelTest {
         assertEquals(EstadoPedido.EN_CAMINO, estado.pedidos.first().estado)
         assertEquals("Error: El pedido N° 1 está 'En camino' y ya no se puede cancelar.", estado.mensaje)
     }
-}
 
+    // Filtros del paso 3: solo cambian lo que se muestra.
+    @Test
+    fun filtrarPorEstado_muestraSoloEsaCategoria() = runTest {
+        val viewModel = crearViewModel()
+        viewModel.cargarPedidos()
+        advanceUntilIdle()
+
+        viewModel.filtrarPorEstado(EstadoPedido.ENTREGADO)
+        assertTrue(viewModel.estado.value!!.pedidosVisibles.isEmpty())
+
+        viewModel.limpiarFiltrosPedidos()
+        assertEquals(1, viewModel.estado.value!!.pedidosVisibles.size)
+    }
+}
