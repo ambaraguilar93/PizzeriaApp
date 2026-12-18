@@ -2,6 +2,7 @@ package com.miempresa.pizzeriaapp
 
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.miempresa.pizzeriaapp.viewmodel.ClienteViewModel
 import com.miempresa.pizzeriaapp.viewmodel.ConsultaViewModel
 import com.miempresa.pizzeriaapp.viewmodel.LoginViewModel
 import com.miempresa.pizzeriaapp.viewmodel.MainViewModel
@@ -43,4 +44,9 @@ val repartidoresViewModelFactory = viewModelFactory {
 
 val loginViewModelFactory = viewModelFactory {
     initializer { LoginViewModel(Dependencias.autenticacionRepositorio) }
+}
+
+// Recibe el correo del cliente que inició sesión: así su ViewModel solo ve sus pedidos.
+fun clienteViewModelFactory(correo: String) = viewModelFactory {
+    initializer { ClienteViewModel(correo, Dependencias.pedidoRepositorio) }
 }

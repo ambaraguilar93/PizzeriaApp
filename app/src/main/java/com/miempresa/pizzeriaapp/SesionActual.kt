@@ -26,15 +26,18 @@ fun intentLogin(context: Context): Intent =
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
 
 /**
- * Protege las pantallas del personal: si no hay sesión de PERSONAL, manda al login
+ * Protege una pantalla: si no hay sesión con el rol pedido, manda al login
  * y cierra esta Activity. Devuelve true si la pantalla puede continuar.
  */
-fun Activity.exigirSesionPersonal(): Boolean {
-    if (SesionActual.sesion?.rol == Rol.PERSONAL) return true
+fun Activity.exigirSesion(rol: Rol): Boolean {
+    if (SesionActual.sesion?.rol == rol) return true
     startActivity(intentLogin(this))
     finish()
     return false
 }
+
+/** Atajo para las pantallas del personal (Main, Pedidos y Repartidores). */
+fun Activity.exigirSesionPersonal(): Boolean = exigirSesion(Rol.PERSONAL)
 
 /** Cierra la sesión y vuelve al login. */
 fun cerrarSesion(context: Context) {

@@ -58,7 +58,7 @@ class LoginActivity : ComponentActivity() {
             }
         }
 
-        // El código de recuperación llega como notificación, así que se pide el permiso aquí.
+        // El código de recuperación y los avisos llegan como notificación, así que se pide el permiso aquí.
         if (savedInstanceState == null && !Notificaciones.permisoConcedido(this)) {
             pedirPermisoNotificaciones.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
@@ -67,16 +67,12 @@ class LoginActivity : ComponentActivity() {
     // Cada rol entra a su propia parte de la app.
     private fun abrirInicio(sesion: Sesion) {
         SesionActual.iniciar(sesion)
-        when (sesion.rol) {
-            Rol.PERSONAL -> {
-                startActivity(Intent(this, MainActivity::class.java))
-                finish()
-            }
-            // La vista del cliente se agrega en el paso 6.
-            Rol.CLIENTE -> Toast.makeText(
-                this, "Hola ${sesion.nombre}. La vista de clientes se agrega en el paso 6.", Toast.LENGTH_LONG
-            ).show()
+        val destino = when (sesion.rol) {
+            Rol.PERSONAL -> MainActivity::class.java
+            Rol.CLIENTE -> ClienteActivity::class.java
         }
+        startActivity(Intent(this, destino))
+        finish()
     }
 
     // Simula el envío del código por correo mostrando una notificación.
