@@ -10,13 +10,25 @@ import com.miempresa.pizzeriaapp.modelo.TipoEntrega
 import com.miempresa.pizzeriaapp.modelo.crearCatalogo
 
 /**
- * Base de datos SQLite local de la pizzería.
+ * Base de datos SQLite local de la pizzería (persistencia entre ejecuciones).
  *
- * Guarda clientes, pedidos, el historial de eventos y los usuarios del sistema,
- * para que la información se conserve entre ejecuciones de la app.
+ * Tablas:
+ * - clientes: datos y preferencias de compra (el correo es único).
+ * - pedidos: estado, tamaño, tipo de entrega, repartidor y fecha.
+ * - pedido_productos: cantidad de cada producto del pedido.
+ * - eventos_pedido: historial de cada pedido (creación, cambios, avisos automáticos).
+ * - usuarios: cuentas del personal y de clientes (contraseña con hash PBKDF2 + sal).
+ *
+ * Optimización: índices en las columnas más consultadas y modo WAL,
+ * para que las lecturas frecuentes (seguimiento en tiempo real) no esperen a las escrituras.
  */
 class BaseDatosPizzeria(context: Context) :
     SQLiteOpenHelper(context.applicationContext, NOMBRE, null, VERSION) {
+
+    init {
+        // WAL (Write-Ahead Logging): lecturas y escrituras pueden ocurrir al mismo tiempo.
+        setWriteAheadLoggingEnabled(true)
+    }
 
     // SQLite trae las claves foráneas desactivadas: se activan en cada conexión.
     override fun onConfigure(db: SQLiteDatabase) {
