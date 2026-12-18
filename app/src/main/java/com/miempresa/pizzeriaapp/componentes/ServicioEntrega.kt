@@ -7,7 +7,10 @@ import android.content.pm.ServiceInfo
 import android.os.IBinder
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import com.miempresa.pizzeriaapp.Dependencias
+import com.miempresa.pizzeriaapp.modelo.EstadoPedido
 import com.miempresa.pizzeriaapp.modelo.Pedido
+import com.miempresa.pizzeriaapp.util.Resultado
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -16,7 +19,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-// Servicio en primer plano que simula el viaje del repartidor y avisa con notificaciones.
+// Servicio en primer plano que simula el viaje del repartidor y avisa automáticamente
+// cuando el pedido está por llegar y cuando llegó (condiciones 2 y 3).
 class ServicioEntrega : Service() {
 
     // Corrutinas del servicio.
@@ -56,18 +60,44 @@ class ServicioEntrega : Service() {
             "$repartidor lo lleva a $cliente."
         )
         repartos[idPedido] = alcance.launch {
-            delay(DURACION_REPARTO_MS)
-            // Mismo id: reemplaza el aviso "va en camino".
-            Notificaciones.mostrar(
-                this@ServicioEntrega, idPedido,
-                "Pedido N° $idPedido llegó a destino",
-                "$repartidor está con $cliente. Marca la entrega en la app."
-            )
+            // Condición 2: al 70 % del trayecto se avisa que el pedido está por llegar.
+            delay(TIEMPO_AVISO_CERCA_MS)
+            if (sigueEnCamino(idPedido)) {
+                Notificaciones.mostrar(
+                    this@ServicioEntrega, idPedido,
+                    "Tu pedido N° $idPedido está por llegar",
+                    "$repartidor llegará en unos minutos. ¡Prepárate, $cliente!"
+                )
+                Dependencias.pedidoRepositorio.registrarEvento(
+                    idPedido, "Aviso automático: el repartidor está por llegar"
+                )
+            }
+
+            // Condición 3: al completar el trayecto, el repartidor llegó a destino.
+            delay(DURACION_REPARTO_MS - TIEMPO_AVISO_CERCA_MS)
+            if (sigueEnCamino(idPedido)) {
+                Notificaciones.mostrar(
+                    this@ServicioEntrega, idPedido,
+                    "Pedido N° $idPedido llegó a destino",
+                    "$repartidor está con $cliente. Marca la entrega en la app."
+                )
+                Dependencias.pedidoRepositorio.registrarEvento(
+                    idPedido, "Aviso automático: el repartidor llegó a destino"
+                )
+            }
+
             repartos.remove(idPedido)
             Notificaciones.mostrar(this@ServicioEntrega, ID_NOTIFICACION_SERVICIO, notificacionServicio())
             detenerSiNoHayRepartos()
         }
     }
+
+    // Si el pedido ya se marcó como entregado (o se eliminó), no se envían más avisos.
+    private suspend fun sigueEnCamino(idPedido: Int): Boolean =
+        when (val resultado = Dependencias.pedidoRepositorio.obtenerPedidos()) {
+            is Resultado.Exito -> resultado.valor.any { it.id == idPedido && it.estado == EstadoPedido.EN_CAMINO }
+            is Resultado.Error -> false
+        }
 
     // Notificación fija del servicio, obligatoria mientras está en primer plano.
     private fun notificacionServicio() = Notificaciones.construir(
@@ -95,7 +125,8 @@ class ServicioEntrega : Service() {
         private const val EXTRA_REPARTIDOR = "com.miempresa.pizzeriaapp.extra.REPARTIDOR"
         private const val SIN_PEDIDO = -1
         private const val ID_NOTIFICACION_SERVICIO = 1000
-        private const val DURACION_REPARTO_MS = 15_000L
+        private const val DURACION_REPARTO_MS = 30_000L      // 30 s para la demostración
+        private const val TIEMPO_AVISO_CERCA_MS = 21_000L    // 70 % del trayecto
 
         // Inicia el servicio con un intent explícito y los datos del pedido como extras.
         fun iniciar(context: Context, pedido: Pedido) {

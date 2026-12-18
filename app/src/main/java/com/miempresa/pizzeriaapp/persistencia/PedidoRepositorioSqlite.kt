@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
 import com.miempresa.pizzeriaapp.modelo.Cliente
 import com.miempresa.pizzeriaapp.modelo.EstadoPedido
+import com.miempresa.pizzeriaapp.modelo.EventoPedido
 import com.miempresa.pizzeriaapp.modelo.Pedido
 import com.miempresa.pizzeriaapp.modelo.Producto
 import com.miempresa.pizzeriaapp.modelo.Repartidor
@@ -15,13 +16,12 @@ import com.miempresa.pizzeriaapp.negocio.expandirCantidades
 import com.miempresa.pizzeriaapp.repositorio.PedidoRepositorio
 import com.miempresa.pizzeriaapp.repositorio.RepartidorRepositorio
 import com.miempresa.pizzeriaapp.util.Resultado
-import com.miempresa.pizzeriaapp.modelo.EventoPedido
 
 /**
  * Implementación de [PedidoRepositorio] que guarda los pedidos en SQLite.
  *
- * Cada creación o cambio de estado queda registrado en la tabla eventos_pedido,
- * que es el historial que se usa para el seguimiento del pedido.
+ * Cada creación, cambio de estado, edición o aviso automático queda registrado
+ * en la tabla eventos_pedido, que es el historial usado para el seguimiento.
  */
 class PedidoRepositorioSqlite(
     private val bd: BaseDatosPizzeria,
@@ -77,7 +77,8 @@ class PedidoRepositorioSqlite(
             Pedido(
                 id, elegido, expandirCantidades(conCantidad), notasLimpias,
                 tamano = tamano, tipoEntrega = tipoEntrega, fechaCreacion = ahora
-            )        }
+            )
+        }
     }
 
     override suspend fun avanzarEstado(pedido: Pedido): Resultado<Pedido> {
@@ -115,7 +116,6 @@ class PedidoRepositorioSqlite(
                 actual
             }
         }
-
     }
 
     override suspend fun actualizarPedido(
@@ -193,7 +193,14 @@ class PedidoRepositorioSqlite(
             }
         }
 
-
+    override suspend fun registrarEvento(idPedido: Int, descripcion: String): Resultado<Unit> =
+        bd.ejecutar { db ->
+            // El evento queda con el estado actual del pedido.
+            val estado = db.rawQuery("SELECT estado FROM pedidos WHERE id = ?", arrayOf(idPedido.toString()))
+                .use { c -> if (c.moveToFirst()) c.getString(0) else null }
+            checkNotNull(estado) { "El pedido N° $idPedido ya no existe." }
+            registrarEvento(db, idPedido, EstadoPedido.valueOf(estado), descripcion, System.currentTimeMillis())
+        }
 
     // ---------- Lectura ----------
 

@@ -9,6 +9,8 @@ import com.miempresa.pizzeriaapp.modelo.TipoEntrega
 import com.miempresa.pizzeriaapp.util.Resultado
 
 // Contrato para el acceso a los pedidos.
+// Las funciones con cuerpo tienen una respuesta por defecto para que las
+// implementaciones en memoria (Local y pruebas) sigan compilando; la real está en SQLite.
 interface PedidoRepositorio {
 
     // Devuelve todos los pedidos registrados.
@@ -44,4 +46,8 @@ interface PedidoRepositorio {
     // Historial de eventos de un pedido, del más antiguo al más reciente.
     suspend fun obtenerHistorial(idPedido: Int): Resultado<List<EventoPedido>> =
         Resultado.Exito(emptyList())
+
+    // Agrega un evento al historial del pedido (ej: avisos automáticos del reparto).
+    suspend fun registrarEvento(idPedido: Int, descripcion: String): Resultado<Unit> =
+        Resultado.Exito(Unit)
 }

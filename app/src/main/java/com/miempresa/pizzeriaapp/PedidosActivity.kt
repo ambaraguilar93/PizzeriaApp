@@ -34,10 +34,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.miempresa.pizzeriaapp.componentes.AvisosPedido
 import com.miempresa.pizzeriaapp.componentes.ExportadorPedidos
 import com.miempresa.pizzeriaapp.componentes.ServicioEntrega
 import com.miempresa.pizzeriaapp.componentes.escucharWifi
 import com.miempresa.pizzeriaapp.modelo.Pedido
+import com.miempresa.pizzeriaapp.negocio.Promocion
 import com.miempresa.pizzeriaapp.ui.theme.PizzeriaAppTheme
 import com.miempresa.pizzeriaapp.view.BarraSuperior
 import com.miempresa.pizzeriaapp.view.DialogoSeguimiento
@@ -49,6 +51,10 @@ import com.miempresa.pizzeriaapp.viewmodel.EstadoConsulta
 import com.miempresa.pizzeriaapp.viewmodel.EstadoRegistro
 import com.miempresa.pizzeriaapp.viewmodel.Pantalla
 import com.miempresa.pizzeriaapp.viewmodel.RegistroViewModel
+import kotlinx.coroutines.delay
+
+// Cada cuánto se revisan los pedidos atrasados (condición 4).
+private const val REVISION_ATRASOS_MS = 30_000L
 
 // Activity de gestión de pedidos.
 class PedidosActivity : ComponentActivity() {
@@ -71,6 +77,9 @@ class PedidosActivity : ComponentActivity() {
                         finish()
                     },
                     alSalirAReparto = { pedido -> ServicioEntrega.iniciar(this, pedido) },
+                    alCambiarEstado = { pedido -> AvisosPedido.notificarCambioEstado(this, pedido) },
+                    alPromocion = { promocion -> AvisosPedido.notificarPromocion(this, promocion) },
+                    alAtraso = { pedido, minutos -> AvisosPedido.notificarAtraso(this, pedido, minutos) },
                     alExportar = { pedidos -> ExportadorPedidos.compartir(this, pedidos) },
                     alCompartir = { pedido -> startActivity(intentCompartir(pedido)) },
                     idDestacado = idDestacado
@@ -93,6 +102,9 @@ fun AppPedidos(
     alSalir: () -> Unit,
     alIrA: (Pantalla) -> Unit,
     alSalirAReparto: (Pedido) -> Unit = {},
+    alCambiarEstado: (Pedido) -> Unit = {},
+    alPromocion: (Promocion) -> Unit = {},
+    alAtraso: (Pedido, Long) -> Unit = { _, _ -> },
     alExportar: (List<Pedido>) -> Unit = {},
     alCompartir: (Pedido) -> Unit = {},
     idDestacado: Int? = null,
@@ -131,6 +143,14 @@ fun AppPedidos(
         if (!cargaInicialHecha) {
             cargar(pantalla)
             cargaInicialHecha = true
+        }
+    }
+
+    // Condición 4: revisión automática de pedidos atrasados mientras la pantalla está abierta.
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(REVISION_ATRASOS_MS)
+            consultaViewModel.revisarAtrasos(alAtraso)
         }
     }
 
@@ -189,8 +209,10 @@ fun AppPedidos(
                             pedidos = estadoConsulta.pedidosVisibles,
                             estadisticas = estadoConsulta.estadisticas,
                             mensaje = estadoConsulta.mensaje ?: avisoEnlace,
-                            alAvanzarEstado = { pedido -> consultaViewModel.avanzarEstado(pedido, alSalirAReparto) },
-                            alCancelar = consultaViewModel::cancelarPedido,
+                            alAvanzarEstado = { pedido ->
+                                consultaViewModel.avanzarEstado(pedido, alSalirAReparto, alCambiarEstado, alPromocion)
+                            },
+                            alCancelar = { pedido -> consultaViewModel.cancelarPedido(pedido, alCambiarEstado) },
                             alCompartir = alCompartir,
                             idDestacado = idDestacado,
                             filtros = FiltrosPedidos(

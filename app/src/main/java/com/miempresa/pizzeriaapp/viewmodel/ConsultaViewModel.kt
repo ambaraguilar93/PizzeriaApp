@@ -15,11 +15,14 @@ import com.miempresa.pizzeriaapp.negocio.EstadisticasVentas
 import com.miempresa.pizzeriaapp.negocio.EtapaSeguimiento
 import com.miempresa.pizzeriaapp.negocio.OrdenClientes
 import com.miempresa.pizzeriaapp.negocio.OrdenPedidos
+import com.miempresa.pizzeriaapp.negocio.Promocion
 import com.miempresa.pizzeriaapp.negocio.armarSeguimiento
 import com.miempresa.pizzeriaapp.negocio.calcularEstadisticas
 import com.miempresa.pizzeriaapp.negocio.contarPorEstado
 import com.miempresa.pizzeriaapp.negocio.filtrarClientes
 import com.miempresa.pizzeriaapp.negocio.filtrarPedidos
+import com.miempresa.pizzeriaapp.negocio.pedidosAtrasados
+import com.miempresa.pizzeriaapp.negocio.promocionPorFidelidad
 import com.miempresa.pizzeriaapp.repositorio.ClienteRepositorio
 import com.miempresa.pizzeriaapp.repositorio.PedidoRepositorio
 import com.miempresa.pizzeriaapp.repositorio.ProductoRepositorio
@@ -66,7 +69,7 @@ data class EstadoConsulta(
         get() = filtrarClientes(clientes, busquedaClientes, ordenClientes)
 }
 
-// Carga los datos de las listas y gestiona edición, eliminación, filtros y seguimiento.
+// Carga los datos de las listas y gestiona edición, eliminación, filtros, seguimiento y alertas.
 class ConsultaViewModel(
     private val clienteRepositorio: ClienteRepositorio,
     private val pedidoRepositorio: PedidoRepositorio,
@@ -174,21 +177,29 @@ class ConsultaViewModel(
 
     // ---------- Pedidos ----------
 
-    // Avanza el pedido al siguiente estado.
-    fun avanzarEstado(pedido: Pedido, alSalirAReparto: (Pedido) -> Unit = {}) =
-        actualizarPedido(
-            pedido,
-            pedidoRepositorio::avanzarEstado,
-            alTerminar = { actualizado ->
-                if (actualizado.estado == EstadoPedido.EN_CAMINO) alSalirAReparto(actualizado)
+    // Avanza el pedido al siguiente estado y dispara los avisos que correspondan.
+    fun avanzarEstado(
+        pedido: Pedido,
+        alSalirAReparto: (Pedido) -> Unit = {},
+        alCambiarEstado: (Pedido) -> Unit = {},
+        alPromocion: (Promocion) -> Unit = {}
+    ) = actualizarPedido(
+        pedido,
+        pedidoRepositorio::avanzarEstado,
+        alTerminar = { actualizado ->
+            alCambiarEstado(actualizado)                                          // condición 1
+            if (actualizado.estado == EstadoPedido.EN_CAMINO) alSalirAReparto(actualizado)
+            if (actualizado.estado == EstadoPedido.ENTREGADO) {                   // condición 5
+                promocionPorFidelidad(actualizado.cliente, estadoActual.pedidos)?.let(alPromocion)
             }
-        ) { actualizado ->
-            "Pedido N° ${actualizado.id} pasó a '${actualizado.estado.etiqueta}'."
         }
+    ) { actualizado ->
+        "Pedido N° ${actualizado.id} pasó a '${actualizado.estado.etiqueta}'."
+    }
 
     // Cancela un pedido que todavía no sale a reparto.
-    fun cancelarPedido(pedido: Pedido) =
-        actualizarPedido(pedido, pedidoRepositorio::cancelarPedido) { cancelado ->
+    fun cancelarPedido(pedido: Pedido, alCambiarEstado: (Pedido) -> Unit = {}) =
+        actualizarPedido(pedido, pedidoRepositorio::cancelarPedido, alTerminar = alCambiarEstado) { cancelado ->
             "Pedido N° ${cancelado.id} cancelado."
         }
 
@@ -268,6 +279,23 @@ class ConsultaViewModel(
         }
     }
 
+    // ---------- Alertas automáticas ----------
+
+    /**
+     * Condición 4: busca pedidos atrasados en cocina. Cada pedido se alerta una sola vez
+     * y la alerta también queda registrada en su historial.
+     */
+    fun revisarAtrasos(alDetectar: (Pedido, Long) -> Unit) {
+        pedidosAtrasados(estadoActual.pedidos, System.currentTimeMillis())
+            .filter { (pedido, _) -> atrasosAvisados.add(pedido.id) }   // add() es false si ya se avisó
+            .forEach { (pedido, minutos) ->
+                alDetectar(pedido, minutos)
+                viewModelScope.launch {
+                    pedidoRepositorio.registrarEvento(pedido.id, "Alerta automática: $minutos min en cocina")
+                }
+            }
+    }
+
     // ---------- Apoyo ----------
 
     // Reemplaza el pedido modificado dentro de la lista y recalcula las estadísticas.
@@ -316,5 +344,10 @@ class ConsultaViewModel(
                 is Resultado.Error -> estadoActual.copy(procesando = false, mensaje = "Error: ${resultado.mensaje}")
             }
         }
+    }
+
+    private companion object {
+        // Compartido por toda la app, para no repetir la alerta de atraso al cambiar de pantalla.
+        val atrasosAvisados = mutableSetOf<Int>()
     }
 }
