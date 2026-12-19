@@ -77,4 +77,4 @@ El reparto (30 s) y el límite de cocina (2 min) usan valores de demostración d
 ## Ejecutar
 
 Abrir en Android Studio → ejecutar (API 23+) → aceptar notificaciones → iniciar sesión.
-APK: `app/build/outputs/apk/debug/app-debug.apk`. Versiones anteriores: tags `semana-4` … `semana-8`. EFT: rama `eft`.
+APK: `app/build/outputs/apk/debug/app-debug.apk`. Versiones anteriores: tags `semana-4` … `semana-8`. EFT: tag `eft`.
