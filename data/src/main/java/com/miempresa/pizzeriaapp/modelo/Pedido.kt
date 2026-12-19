@@ -25,12 +25,29 @@ enum class EstadoPedido(val etiqueta: String) {
         get() = this == EN_PREPARACION || this == LISTO
 }
 
+// Tamaño de las pizzas del pedido.
+enum class TamanoPizza(val etiqueta: String) {
+    PERSONAL("Personal"),
+    MEDIANA("Mediana"),
+    FAMILIAR("Familiar")
+}
+
+// Cómo recibe el cliente su pedido.
+enum class TipoEntrega(val etiqueta: String) {
+    DESPACHO("Despacho a domicilio"),
+    RETIRO("Retiro en local")
+}
+
 class Pedido(
     val id: Int,
     val cliente: Cliente,
     val productos: List<Producto>,
     val notas: String? = null,
-    estadoInicial: EstadoPedido = EstadoPedido.EN_PREPARACION
+    estadoInicial: EstadoPedido = EstadoPedido.EN_PREPARACION,
+    val tamano: TamanoPizza = TamanoPizza.MEDIANA,
+    val tipoEntrega: TipoEntrega = TipoEntrega.DESPACHO,
+    val fechaCreacion: Long = System.currentTimeMillis(),
+    repartidorInicial: Repartidor? = null
 ) {
     companion object {
         const val ID_COMBINADO = 0
@@ -43,7 +60,7 @@ class Pedido(
     var estado: EstadoPedido = estadoInicial
         private set
     // Se asigna cuando el pedido sale a reparto.
-    var repartidor: Repartidor? = null
+    var repartidor: Repartidor? = repartidorInicial
         private set
 
     fun asignarRepartidor(nuevo: Repartidor) {
@@ -63,10 +80,21 @@ class Pedido(
 
     fun calcularTotal(): Int = totales.total
 
-    // El pedido avanza paso a paso de preparación → listo → en camino → entregado.
+    // Siguiente estado según la entrega: si se retira en el local, no pasa por "En camino".
+    val siguienteEstado: EstadoPedido?
+        get() = if (tipoEntrega == TipoEntrega.RETIRO && estado == EstadoPedido.LISTO) EstadoPedido.ENTREGADO
+        else estado.siguiente
+
+    // Los datos del pedido se pueden editar mientras no haya salido a reparto.
+    val sePuedeEditar: Boolean get() = estado.sePuedeCancelar
+
+    // No se elimina un pedido que va en camino (el repartidor lo lleva).
+    val sePuedeEliminar: Boolean get() = estado != EstadoPedido.EN_CAMINO
+
+    // El pedido avanza paso a paso: preparación → listo → en camino → entregado.
     fun cambiarEstado(nuevoEstado: EstadoPedido) {
-        check(nuevoEstado == estado.siguiente) {
-            val permitido = estado.siguiente?.let { "El único cambio permitido es a '${it.etiqueta}'." }
+        check(nuevoEstado == siguienteEstado) {
+            val permitido = siguienteEstado?.let { "El único cambio permitido es a '${it.etiqueta}'." }
                 ?: "El pedido ya está en su estado final."
             "No se puede pasar de '${estado.etiqueta}' a '${nuevoEstado.etiqueta}'. $permitido"
         }

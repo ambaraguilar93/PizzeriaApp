@@ -6,7 +6,8 @@ class Cliente(
     nombre: String,
     val direccion: String,
     val telefono: String,
-    val correo: String
+    val correo: String,
+    val preferencias: String = ""
 ) : Usuario(nombre, telefono) {
 
     override fun descripcion(): String = "Cliente: $nombre - $telefono - $correo"
@@ -14,10 +15,12 @@ class Cliente(
     fun tieneCorreoRegistrado(): Boolean = correo != CORREO_POR_DEFECTO
 
     fun conDireccion(nuevaDireccion: String): Cliente =
-        if (nuevaDireccion == direccion) this else Cliente(nombre, nuevaDireccion, telefono, correo)
+        if (nuevaDireccion == direccion) this
+        else Cliente(nombre, nuevaDireccion, telefono, correo, preferencias)
 
     fun conTelefono(nuevoTelefono: String): Cliente =
-        if (nuevoTelefono == telefono) this else Cliente(nombre, direccion, nuevoTelefono, correo)
+        if (nuevoTelefono == telefono) this
+        else Cliente(nombre, direccion, nuevoTelefono, correo, preferencias)
 
     // Desestructuración.
     // Cliente no es data class, por eso las funciones component se declaran a mano.

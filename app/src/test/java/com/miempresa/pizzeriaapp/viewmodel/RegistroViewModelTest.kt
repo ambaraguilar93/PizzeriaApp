@@ -27,7 +27,7 @@ class RegistroViewModelTest {
     fun registrarCliente_siSaleBienAvisaConElMensaje() = runTest {
         var mensajeRecibido: String? = null
 
-        viewModel.registrarCliente("Ana", "Calle 1", "9876543210", "ana@correo.cl") { mensajeRecibido = it }
+        viewModel.registrarCliente("Ana", "Calle 1", "9876543210", "ana@correo.cl", "") { mensajeRecibido = it }
         advanceUntilIdle()
 
         assertEquals("Cliente Ana registrado.", mensajeRecibido)
@@ -40,7 +40,7 @@ class RegistroViewModelTest {
         clientes.errorAlRegistrar = "El correo 'ana@' no es válido."
         var seLlamoAlRegistrar = false
 
-        viewModel.registrarCliente("Ana", "Calle 1", "9876543210", "ana@") { seLlamoAlRegistrar = true }
+        viewModel.registrarCliente("Ana", "Calle 1", "9876543210", "ana@", "") { seLlamoAlRegistrar = true }
         advanceUntilIdle()
 
         assertFalse(seLlamoAlRegistrar)

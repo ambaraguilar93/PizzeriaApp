@@ -34,12 +34,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.miempresa.pizzeriaapp.componentes.AvisosPedido
 import com.miempresa.pizzeriaapp.componentes.ExportadorPedidos
 import com.miempresa.pizzeriaapp.componentes.ServicioEntrega
 import com.miempresa.pizzeriaapp.componentes.escucharWifi
 import com.miempresa.pizzeriaapp.modelo.Pedido
+import com.miempresa.pizzeriaapp.negocio.Promocion
 import com.miempresa.pizzeriaapp.ui.theme.PizzeriaAppTheme
 import com.miempresa.pizzeriaapp.view.BarraSuperior
+import com.miempresa.pizzeriaapp.view.DialogoSeguimiento
+import com.miempresa.pizzeriaapp.view.FiltrosPedidos
 import com.miempresa.pizzeriaapp.view.PantallaNuevoPedido
 import com.miempresa.pizzeriaapp.view.PantallaPedidos
 import com.miempresa.pizzeriaapp.viewmodel.ConsultaViewModel
@@ -47,12 +51,17 @@ import com.miempresa.pizzeriaapp.viewmodel.EstadoConsulta
 import com.miempresa.pizzeriaapp.viewmodel.EstadoRegistro
 import com.miempresa.pizzeriaapp.viewmodel.Pantalla
 import com.miempresa.pizzeriaapp.viewmodel.RegistroViewModel
+import kotlinx.coroutines.delay
+
+// Cada cuánto se revisan los pedidos atrasados (condición 4).
+private const val REVISION_ATRASOS_MS = 30_000L
 
 // Activity de gestión de pedidos.
 class PedidosActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!exigirSesionPersonal()) return   // sin sesión del personal → login
         enableEdgeToEdge()
 
         val pantallaInicial = intent.pantallaSolicitada() ?: Pantalla.PEDIDOS
@@ -68,6 +77,9 @@ class PedidosActivity : ComponentActivity() {
                         finish()
                     },
                     alSalirAReparto = { pedido -> ServicioEntrega.iniciar(this, pedido) },
+                    alCambiarEstado = { pedido -> AvisosPedido.notificarCambioEstado(this, pedido) },
+                    alPromocion = { promocion -> AvisosPedido.notificarPromocion(this, promocion) },
+                    alAtraso = { pedido, minutos -> AvisosPedido.notificarAtraso(this, pedido, minutos) },
                     alExportar = { pedidos -> ExportadorPedidos.compartir(this, pedidos) },
                     alCompartir = { pedido -> startActivity(intentCompartir(pedido)) },
                     idDestacado = idDestacado
@@ -90,6 +102,9 @@ fun AppPedidos(
     alSalir: () -> Unit,
     alIrA: (Pantalla) -> Unit,
     alSalirAReparto: (Pedido) -> Unit = {},
+    alCambiarEstado: (Pedido) -> Unit = {},
+    alPromocion: (Promocion) -> Unit = {},
+    alAtraso: (Pedido, Long) -> Unit = { _, _ -> },
     alExportar: (List<Pedido>) -> Unit = {},
     alCompartir: (Pedido) -> Unit = {},
     idDestacado: Int? = null,
@@ -128,6 +143,14 @@ fun AppPedidos(
         if (!cargaInicialHecha) {
             cargar(pantalla)
             cargaInicialHecha = true
+        }
+    }
+
+    // Condición 4: revisión automática de pedidos atrasados mientras la pantalla está abierta.
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(REVISION_ATRASOS_MS)
+            consultaViewModel.revisarAtrasos(alAtraso)
         }
     }
 
@@ -183,13 +206,33 @@ fun AppPedidos(
                 ) {
                     if (opcion == Pantalla.PEDIDOS) {
                         PantallaPedidos(
-                            pedidos = estadoConsulta.pedidos,
+                            pedidos = estadoConsulta.pedidosVisibles,
                             estadisticas = estadoConsulta.estadisticas,
                             mensaje = estadoConsulta.mensaje ?: avisoEnlace,
-                            alAvanzarEstado = { pedido -> consultaViewModel.avanzarEstado(pedido, alSalirAReparto) },
-                            alCancelar = consultaViewModel::cancelarPedido,
+                            alAvanzarEstado = { pedido ->
+                                consultaViewModel.avanzarEstado(pedido, alSalirAReparto, alCambiarEstado, alPromocion)
+                            },
+                            alCancelar = { pedido -> consultaViewModel.cancelarPedido(pedido, alCambiarEstado) },
                             alCompartir = alCompartir,
-                            idDestacado = idDestacado
+                            idDestacado = idDestacado,
+                            filtros = FiltrosPedidos(
+                                estado = estadoConsulta.filtroEstado,
+                                busqueda = estadoConsulta.busquedaPedidos,
+                                orden = estadoConsulta.ordenPedidos,
+                                conteo = estadoConsulta.conteoPorEstado,
+                                total = estadoConsulta.pedidos.size,
+                                alFiltrar = consultaViewModel::filtrarPorEstado,
+                                alBuscar = consultaViewModel::buscarPedidos,
+                                alOrdenar = consultaViewModel::ordenarPedidos,
+                                entrega = estadoConsulta.filtroEntrega,
+                                soloHoy = estadoConsulta.soloHoy,
+                                alFiltrarEntrega = consultaViewModel::filtrarPorEntrega,
+                                alAlternarHoy = consultaViewModel::alternarSoloHoy,
+                                alLimpiar = consultaViewModel::limpiarFiltrosPedidos
+                            ),
+                            alEditar = consultaViewModel::editarPedido,
+                            alEliminar = consultaViewModel::eliminarPedido,
+                            alVerSeguimiento = consultaViewModel::abrirHistorial
                         )
                     } else {
                         PantallaNuevoPedido(
@@ -197,8 +240,8 @@ fun AppPedidos(
                             catalogo = estadoRegistro.catalogo,
                             mensaje = estadoRegistro.mensaje,
                             calcularTotalesPedido = registroViewModel::calcularTotalesPedido,
-                            alCrearPedido = { cliente, cantidades, notas ->
-                                registroViewModel.crearPedido(cliente, cantidades, notas) { mensaje ->
+                            alCrearPedido = { cliente, cantidades, notas, tamano, tipoEntrega ->
+                                registroViewModel.crearPedido(cliente, cantidades, notas, tamano, tipoEntrega) { mensaje ->
                                     navegar(Pantalla.PEDIDOS, mensaje)
                                 }
                             }
@@ -207,6 +250,7 @@ fun AppPedidos(
                 }
             }
 
+            // Indicador de progreso mientras se cargan los datos.
             AnimatedVisibility(
                 visible = cargando,
                 enter = fadeIn(),
@@ -214,6 +258,15 @@ fun AppPedidos(
                 modifier = Modifier.align(Alignment.Center)
             ) {
                 IndicadorCarga(pantalla.mensajeCarga)
+            }
+
+            // Seguimiento en tiempo real del pedido elegido (se abre con el botón ⓘ).
+            estadoConsulta.historial?.let { historial ->
+                DialogoSeguimiento(
+                    historial = historial,
+                    alRefrescar = consultaViewModel::refrescarHistorial,
+                    alCerrar = consultaViewModel::cerrarHistorial
+                )
             }
         }
     }

@@ -31,6 +31,7 @@ class RepartidoresActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!exigirSesionPersonal()) return
         enableEdgeToEdge()
         setContent {
             PizzeriaAppTheme {

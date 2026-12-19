@@ -1,6 +1,8 @@
 package com.miempresa.pizzeriaapp.viewmodel
 
 import androidx.arch.core.executor.testing.InstantTaskExecutorRule
+import com.miempresa.pizzeriaapp.modelo.TamanoPizza
+import com.miempresa.pizzeriaapp.modelo.TipoEntrega
 import com.miempresa.pizzeriaapp.repositorio.ClienteRepositorioLocal
 import com.miempresa.pizzeriaapp.repositorio.PedidoRepositorioLocal
 import com.miempresa.pizzeriaapp.repositorio.ProductoRepositorioLocal
@@ -12,7 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
-// Prueba de integración. Los tres ViewModels con los repositorios reales (Local) compartidos.
+// Prueba de integración. Los tres ViewModels con los repositorios Local compartidos.
 // Verifica que lo que se registra en una pantalla se refleja en las demás.
 @OptIn(ExperimentalCoroutinesApi::class)
 class IntegracionTest {
@@ -34,7 +36,7 @@ class IntegracionTest {
         val consulta = ConsultaViewModel(clientes, pedidos, productos)
 
         // Se registra en el formulario y, al terminar, se carga la lista.
-        registro.registrarCliente("Ana Pérez", "Calle 1", "9876543210", "ana@correo.cl") { mensaje ->
+        registro.registrarCliente("Ana Pérez", "Calle 1", "9876543210", "ana@correo.cl", "Sin cebolla") { mensaje ->
             consulta.cargarClientes(mensaje)
         }
         advanceUntilIdle()
@@ -59,7 +61,9 @@ class IntegracionTest {
         val cliente = registro.estado.value!!.clientes.first()
         val pepperoni = registro.estado.value!!.catalogo.first()
 
-        registro.crearPedido(cliente, mapOf(pepperoni to 2), "Sin cebolla") { mensaje ->
+        registro.crearPedido(
+            cliente, mapOf(pepperoni to 2), "Sin cebolla", TamanoPizza.FAMILIAR, TipoEntrega.RETIRO
+        ) { mensaje ->
             consulta.cargarPedidos(mensaje)
         }
         advanceUntilIdle()
@@ -68,6 +72,7 @@ class IntegracionTest {
         assertEquals(3, estado.pedidos.size)
         assertEquals(3, estado.estadisticas!!.cantidadPedidos)
         assertEquals("Pedido N° 3 creado para ${cliente.nombre}.", estado.mensaje)
+        assertEquals(TamanoPizza.FAMILIAR, estado.pedidos.last().tamano)
     }
 
     @Test
@@ -76,7 +81,7 @@ class IntegracionTest {
         val consulta = ConsultaViewModel(clientes, pedidos, productos)
 
         // Correo de un cliente que ya existe: lo rechaza la validación del repositorio (Modelo).
-        registro.registrarCliente("Otra Persona", "Calle 2", "9876543210", "camila@correo.cl") { }
+        registro.registrarCliente("Otra Persona", "Calle 2", "9876543210", "camila@correo.cl", "") { }
         consulta.cargarClientes()
         advanceUntilIdle()
 

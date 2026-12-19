@@ -19,6 +19,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.miempresa.pizzeriaapp.modelo.Cliente
 import com.miempresa.pizzeriaapp.modelo.Producto
+import com.miempresa.pizzeriaapp.modelo.TamanoPizza
+import com.miempresa.pizzeriaapp.modelo.TipoEntrega
 import com.miempresa.pizzeriaapp.modelo.crearCatalogo
 import com.miempresa.pizzeriaapp.negocio.PIZZAS_PARA_DESCUENTO
 import com.miempresa.pizzeriaapp.negocio.TASA_IVA
@@ -38,7 +40,9 @@ fun PantallaNuevoPedido(
     catalogo: List<Producto>,
     mensaje: String?,
     calcularTotalesPedido: (cantidades: Map<Producto, Int>) -> Totales,
-    alCrearPedido: (cliente: Cliente?, cantidades: Map<Producto, Int>, notas: String) -> Unit,
+    alCrearPedido: (cliente: Cliente?, cantidades: Map<Producto, Int>, notas: String,
+                    tamano: TamanoPizza, tipoEntrega: TipoEntrega
+    ) -> Unit,
     modifier: Modifier = Modifier
 ) {
 
@@ -46,6 +50,8 @@ fun PantallaNuevoPedido(
     var correoClienteElegido by rememberSaveable { mutableStateOf<String?>(null) }
     var cantidadesPorNombre by rememberSaveable { mutableStateOf(mapOf<String, Int>()) }
     var notas by rememberSaveable { mutableStateOf("") }
+    var tamano by rememberSaveable { mutableStateOf(TamanoPizza.MEDIANA) }
+    var tipoEntrega by rememberSaveable { mutableStateOf(TipoEntrega.DESPACHO) }
     var listaClientesAbierta by remember { mutableStateOf(false) }
 
     // Se reconstruyen los objetos a partir de lo guardado.
@@ -104,6 +110,12 @@ fun PantallaNuevoPedido(
                 )
             }
 
+            Text("Tamaño", style = MaterialTheme.typography.titleMedium)
+            SelectorChips(TamanoPizza.entries, tamano, { it.etiqueta }, { tamano = it })
+
+            Text("Entrega", style = MaterialTheme.typography.titleMedium)
+            SelectorChips(TipoEntrega.entries, tipoEntrega, { it.etiqueta }, { tipoEntrega = it })
+
             // Notas con max. de caracteres.
             OutlinedTextField(
                 value = notas,
@@ -120,7 +132,7 @@ fun PantallaNuevoPedido(
 
             // El botón solo se activa cuando el pedido tiene cliente y al menos un producto.
             Button(
-                onClick = { alCrearPedido(clienteElegido, cantidades, notas) },
+                onClick = { alCrearPedido(clienteElegido, cantidades, notas, tamano, tipoEntrega) },
                 enabled = pedidoValido,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -205,7 +217,7 @@ fun PantallaNuevoPedidoPreview() {
             catalogo = crearCatalogo(),
             mensaje = null,
             calcularTotalesPedido = { cantidades -> calcularTotales(expandirCantidades(cantidades)) },
-            alCrearPedido = { _, _, _ -> }
+            alCrearPedido = { _, _, _, _, _ -> }
         )
     }
 }
